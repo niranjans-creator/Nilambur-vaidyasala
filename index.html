@@ -429,6 +429,9 @@ footer .lg img{object-fit:cover}
 .story-actions{position:relative;z-index:1}
 </style>
 <link rel="stylesheet" href="assets/premium.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/logo.png">
+<script src="/pwa-install.js" defer></script>
 </head>
 <body class="page-index">
 <header id="siteHeader"><div class="wrap"><a class="brand" href="#top"><span class="lg" data-logo style="width:48px;height:48px"><img src="logo.png" alt="Nilambur Vaidyasala" width="48" height="48" decoding="async"></span><span class="bt">Nilambur Vaidyasala<small>AYURVEDA HERITAGE HOSPITAL</small></span></a>
@@ -993,5 +996,6 @@ renderDepts();
   });
 })();
 </script>
+<button id="nv-install" type="button" hidden style="position:fixed;bottom:calc(5rem + env(safe-area-inset-bottom));left:1rem;z-index:100;background:#183c2f;color:white;border:1px solid #fff;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer">Install app</button>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // ONLINE CONSULTATIONS: verifies Razorpay's checkout signature and server-fetched payment.
-const {db,json,method,body,validUuid,paymentDetails,sendConsultationJobs}=require('./_consult');
+const {db,json,method,body,validUuid,paymentDetails,ensureGoogleMeeting,sendConsultationJobs}=require('./_consult');
 const crypto=require('node:crypto');
 module.exports=async function(req,res){
   if(!method(req,res,['POST']))return;
@@ -18,7 +18,8 @@ module.exports=async function(req,res){
     const {data:confirmed,error}=await db().rpc('confirm_online_consultation_payment',{p_order_id:orderId,p_payment_id:paymentId,p_amount_paise:Number(payment.amount),p_currency:payment.currency});
     if(error)throw error;if(!confirmed)return json(res,400,{error:'Payment could not be matched to this consultation'});
     if(confirmed.payment_conflict){await sendConsultationJobs(attempt.consultation_id).catch(()=>{});return json(res,409,{error:'Payment received. The clinic will contact you to arrange another time.'});}
+    let meetingUrl=c.meeting_url;try{meetingUrl=await ensureGoogleMeeting(id)||meetingUrl}catch(e){}
     await sendConsultationJobs(attempt.consultation_id).catch(()=>{});
-    json(res,200,{status:'confirmed',reference:c.reference,doctor:c.doctor_name,date:c.appointment_date,time:String(c.appointment_time).slice(0,5),timezone:'Asia/Kolkata',meeting_url:c.meeting_url});
+    json(res,200,{status:'confirmed',reference:c.reference,doctor:c.doctor_name,date:c.appointment_date,time:String(c.appointment_time).slice(0,5),timezone:'Asia/Kolkata',meeting_url:meetingUrl});
   }catch(e){json(res,500,{error:'Payment verification is pending. Your confirmation will arrive by email.'});}
 };

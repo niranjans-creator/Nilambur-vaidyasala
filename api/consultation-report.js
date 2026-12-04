@@ -1,5 +1,5 @@
 // ONLINE CONSULTATIONS: idempotently generates a patient-facing report.
-const {db,json,method,body,validUuid,findConsultation,ownsDraft,isAdmin,escapeHtml,formatIst,createJobs,sendConsultationJobs}=require('./_consult');
+const {db,json,method,body,validUuid,findConsultation,ownsDraft,isAdmin,escapeHtml,formatIst,createJobs,sendConsultationJobs,crypto}=require('./_consult');
 
 function reportHtml(c){
   const q=c.questionnaire||{};
@@ -18,7 +18,7 @@ module.exports=async function(req,res){
     const c=await findConsultation(b.consultation_id);if(!c)return json(res,404,{error:'Consultation not found'});
     const admin=await isAdmin(req);if(!admin&&!await ownsDraft(req,c,b.draft_token))return json(res,403,{error:'You cannot access this report'});
     const html=reportHtml(c),now=new Date().toISOString();
-    if(c.report_html!==html||!c.report_generated_at){const {error}=await db().from('online_consultations').update({report_html:html,report_generated_at:now,updated_at:now}).eq('id',c.id);if(error)throw error;await db().from('online_consultation_events').insert({consultation_id:c.id,status:'report_generated',note:`${c.payment_status==='paid'?'Payment Confirmed':'Payment Pending'} report generated`});await createJobs(c.id,[`patient_report_${c.payment_status==='paid'?'confirmed':'pending'}`]);await sendConsultationJobs(c.id).catch(()=>{});}
+    if(c.report_html!==html||!c.report_generated_at){const {error}=await db().from('online_consultations').update({report_html:html,report_generated_at:now,updated_at:now}).eq('id',c.id);if(error)throw error;await db().from('online_consultation_events').insert({consultation_id:c.id,status:'report_generated',note:`${c.payment_status==='paid'?'Payment Confirmed':'Payment Pending'} report generated`});await createJobs(c.id,[`patient_report_${c.payment_status==='paid'?'confirmed':'pending'}`,`resend_clinic_report_${crypto.randomUUID()}`]);await sendConsultationJobs(c.id).catch(()=>{});}
     json(res,200,{reference:c.reference,status:c.payment_status==='paid'?'Payment Confirmed':'Payment Pending',html,generated_at:c.report_generated_at||now});
   }catch(e){json(res,500,{error:'Could not generate the consultation report'});}
 };

@@ -16,14 +16,21 @@ where lower(name) = lower('Dr. Muhammad Ameen')
     where lower(existing.name) = lower('Dr. Mohammed Ameen')
   );
 
-insert into public.doctors(name, dept, qualification)
-select d.name, d.dept, d.qualification
+update public.doctors
+set dept = 'Liver & Skin Care',
+    qualification = 'B.A.M.S.',
+    photo_url = 'doctor-adarsh.jpg'
+where lower(name) = lower('Dr. Adarsh');
+
+insert into public.doctors(name, dept, qualification, photo_url)
+select d.name, d.dept, d.qualification, d.photo_url
 from (values
-  ('Dr. Sheji U.K.', 'General Physician', 'B.A.M.S.'),
-  ('Dr. Mohammed Ameen', 'Orthopaedics & Sports Injury', 'B.U.M.S.'),
-  ('Dr. Salim M. Thamban', 'Spine & Back Care', 'B.A.M.S.'),
-  ('Dr. Sripriya R.U.', 'Skin & Beauty Care', 'B.A.M.S.')
-) as d(name, dept, qualification)
+  ('Dr. Sheji U.K.', 'General Physician', 'B.A.M.S.', 'doctor-sheji.jpg'),
+  ('Dr. Mohammed Ameen', 'Orthopaedics & Sports Injury', 'B.A.M.S.', 'doctor-ameen.jpg'),
+  ('Dr. Salim M. Thamban', 'Spine & Back Care', 'B.A.M.S.', 'doctor-salim.jpg'),
+  ('Dr. Sripriya R.U.', 'Skin & Beauty Care', 'B.A.M.S.', 'doctor-sripriya.jpg'),
+  ('Dr. Adarsh', 'Liver & Skin Care', 'B.A.M.S.', 'doctor-adarsh.jpg')
+) as d(name, dept, qualification, photo_url)
 where not exists (
   select 1 from public.doctors existing
   where lower(existing.name) = lower(d.name)

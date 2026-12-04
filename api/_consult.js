@@ -30,7 +30,35 @@ function token() { return crypto.randomBytes(32).toString('hex'); }
 function makeMeetingUrl() {
   const provider=(process.env.MEETING_PROVIDER||'jitsi').toLowerCase();
   if (provider==='jitsi') { const room=crypto.randomBytes(16).toString('base64url').slice(0,16); return `https://${process.env.JITSI_DOMAIN||'meet.jit.si'}/NV-${room}`; }
+  if (provider==='google') return '';
   throw new Error('Unsupported meeting provider; update makeMeetingUrl to configure it');
+}
+function googleJson(value) { return Buffer.from(JSON.stringify(value)).toString('base64url'); }
+async function googleAccessToken() {
+  const raw=process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  if(!raw) throw new Error('Google Calendar service account is not configured');
+  const account=JSON.parse(raw),now=Math.floor(Date.now()/1000),claims={iss:account.client_email,scope:'https://www.googleapis.com/auth/calendar',aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3600};
+  if(process.env.GOOGLE_CALENDAR_IMPERSONATE_EMAIL)claims.sub=process.env.GOOGLE_CALENDAR_IMPERSONATE_EMAIL;
+  const unsigned=`${googleJson({alg:'RS256',typ:'JWT'})}.${googleJson(claims)}`,signature=crypto.createSign('RSA-SHA256').update(unsigned).sign(account.private_key,'base64url');
+  const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:`${unsigned}.${signature}`})});
+  const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error_description||'Google authentication failed');return data.access_token;
+}
+async function ensureGoogleMeeting(consultationId) {
+  if((process.env.MEETING_PROVIDER||'jitsi').toLowerCase()!=='google')return null;
+  const calendarId=process.env.GOOGLE_CALENDAR_ID;if(!calendarId)throw new Error('Google Calendar ID is not configured');
+  const c=await findConsultation(consultationId),tokenValue=await googleAccessToken(),eventId=`nv${consultationId.replace(/-/g,'')}`,base=`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`;
+  const headers={Authorization:`Bearer ${tokenValue}`,'Content-Type':'application/json'};
+  let event;
+  const existing=await fetch(base,{headers});
+  if(existing.ok)event=await existing.json();
+  else if(existing.status!==404)throw new Error('Could not read the Google Calendar event');
+  if(!event){
+    const start=istDateTime(c.appointment_date,c.appointment_time),end=new Date(start.getTime()+30*60000),admin=process.env.ADMIN_EMAIL||process.env.CLINIC_EMAIL;
+    const body={id:eventId,summary:`Nilambur Vaidyasala online consultation · ${c.reference}`,description:'Online consultation appointment. Please use the Google Meet link in this invitation.',start:{dateTime:start.toISOString(),timeZone:'Asia/Kolkata'},end:{dateTime:end.toISOString(),timeZone:'Asia/Kolkata'},attendees:[c.patient_email,admin].filter(Boolean).map(email=>({email})),conferenceData:{createRequest:{requestId:eventId,conferenceSolutionKey:{type:'hangoutsMeet'}}}};
+    const r=await fetch(`${base}?conferenceDataVersion=1&sendUpdates=all`,{method:'PUT',headers,body:JSON.stringify(body)});event=await r.json().catch(()=>({}));if(!r.ok)throw new Error(event.error?.message||'Could not create the Google Meet event');
+  }
+  const meet=event.hangoutLink||event.conferenceData?.entryPoints?.find(x=>x.entryPointType==='video')?.uri;if(!meet)throw new Error('Google Calendar did not return a Meet link');
+  await db().from('online_consultations').update({meeting_url:meet,updated_at:new Date().toISOString()}).eq('id',consultationId);return meet;
 }
 function reference() { return `NV-${crypto.randomBytes(3).toString('hex').toUpperCase()}`; }
 function safeFileName(v) { return text(v,180,true).replace(/[\\/]/g,'_'); }
@@ -123,6 +151,7 @@ async function sendJob(job) {
     const patient=String(row.kind).includes('patient');
     const reminder=String(row.kind).includes('reminder');
     const report=String(row.kind).startsWith('patient_report_');
+    const clinicReport=String(row.kind).startsWith('resend_clinic_report_');
     const paymentConflict=String(row.kind)==='clinic_payment_conflict';
     let subject,html,to,attachments=[];
     if(patient) {
@@ -133,7 +162,12 @@ async function sendJob(job) {
       to=process.env.CLINIC_EMAIL; subject=reminder?`[${c.doctor_name}] Online consultation reminder, ${when.replace(' IST','')} (${c.reference})`:subjectClinic;
       if(reminder) html=`<p>Reminder: ${escapeHtml(c.patient_name)} has an online consultation with ${escapeHtml(c.doctor_name)} at ${escapeHtml(when)}.</p><p><a href="${join}">Meeting link</a></p>`;
       else if(paymentConflict){subject=`[${c.doctor_name}] Payment received; appointment needs attention (${c.reference})`;html=`<p>A payment was received for ${escapeHtml(c.patient_name)}'s consultation, but the original time ${escapeHtml(when)} could not be confirmed.</p><p>Review this consultation in the admin dashboard and arrange another time or mark the payment refunded in Razorpay.</p><p>Reference: ${escapeHtml(c.reference)}</p>`;}
-      else {
+      else if(clinicReport){
+        to=process.env.ADMIN_EMAIL||process.env.CLINIC_EMAIL;subject=`Consultation report · ${c.reference} · ${c.payment_status==='paid'?'Payment Confirmed':'Payment Pending'}`;
+        const reportUrl=`${process.env.APP_URL||'https://nilamburvaidyasala.com'}/admin.html?tab=online&reference=${encodeURIComponent(c.reference)}`;
+        html=`<p>A consultation report has been generated.</p><p>Patient: ${escapeHtml(c.patient_name)} · Appointment: ${escapeHtml(when)}.</p><p>Payment status: <b>${c.payment_status==='paid'?'Payment Confirmed':'Payment Pending'}</b>.</p><p><a href="${escapeHtml(reportUrl)}">Open this consultation in the admin dashboard</a></p>`;
+        attachments=[{filename:`${c.reference}-consultation-report.html`,content:Buffer.from(c.report_html||'').toString('base64'),content_type:'text/html'}];
+      } else {
         const reportUrl=`${process.env.APP_URL||'https://nilamburvaidyasala.com'}/admin.html?tab=online&reference=${encodeURIComponent(c.reference)}`;
         html=`<p>Patient: ${escapeHtml(c.patient_name)}, age ${Number(c.age)}.</p><p>Phone: ${escapeHtml(c.phone)} · Email: ${escapeHtml(c.patient_email)}</p>${questionnaireSummary(c.questionnaire)}<p>Reports: <a href="${escapeHtml(reportUrl)}">Open reports in the admin dashboard</a></p><p>Meeting: <a href="${join}">${join}</a></p>`;
       }
@@ -151,4 +185,4 @@ async function sendConsultationJobs(id) {
   if(error) throw error;
   for(const job of data||[]) await sendJob(job);
 }
-module.exports={crypto,db,json,method,body,text,email,phone,validUuid,hash,token,makeMeetingUrl,reference,safeFileName,escapeHtml,istDateTime,formatIst,getUser,isAdmin,ownsDraft,rateLimit,getFee,razorpay,createRazorpayOrder,paymentDetails,signUploadLinks,findConsultation,createJobs,sendJob,sendConsultationJobs};
+module.exports={crypto,db,json,method,body,text,email,phone,validUuid,hash,token,makeMeetingUrl,ensureGoogleMeeting,reference,safeFileName,escapeHtml,istDateTime,formatIst,getUser,isAdmin,ownsDraft,rateLimit,getFee,razorpay,createRazorpayOrder,paymentDetails,signUploadLinks,findConsultation,createJobs,sendJob,sendConsultationJobs};

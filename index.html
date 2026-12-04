@@ -320,6 +320,10 @@ footer .lg img{object-fit:cover}
 @media(max-width:480px){.story-sticky{min-height:740px}.story-content{min-height:420px}.story-mark{top:32px}.story-beat{top:105px}.story-beat h1{font-size:3.15rem}.story-spine{bottom:8px;width:min(78vw,280px);height:270px}}
 .story-actions{position:relative;z-index:1}
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#3a4a20">
+<link rel="apple-touch-icon" href="/logo.png">
+<script defer src="/pwa-install.js"></script>
 </head>
 <body>
 <header id="siteHeader"><div class="wrap"><a class="brand" href="#top"><span class="lg" data-logo style="width:48px;height:48px"></span><span class="bt">Nilambur Vaidyasala<small>AYURVEDA HERITAGE HOSPITAL</small></span></a>
@@ -763,5 +767,6 @@ renderDepts();
   carousel.addEventListener("keydown",event=>{if(event.key==="ArrowLeft")show(active-1);if(event.key==="ArrowRight")show(active+1)});
 })();
 </script>
+<aside style="text-align:center;padding:12px;background:var(--sel);color:var(--ink)"><button id="nv-install" type="button" hidden>Install Nilambur Vaidyasala app</button><details><summary>Install on your phone</summary><p>Android: open the browser menu and choose Install app or Add to Home screen. iPhone: in Safari, tap Share, then Add to Home Screen.</p></details></aside>
 </body>
 </html>

@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Nilambur Vaidyasala",
+  "short_name": "Nilambur",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#183c2f",
+  "background_color": "#f8f5eb",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "420x420",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -21,6 +21,24 @@ module.exports=async function(req,res){
       payment=(results.items||[]).find(p=>p.status==='captured'&&p.order_id===orderId);
       if(!payment)return json(res,503,{error:'Paid order payment details are not ready'});
     }
+    const {data:offlineAttempt,error:offlineError}=await db().from('offline_booking_payments')
+      .select('id,reference,razorpay_order_id,booking_fee_paise')
+      .eq('razorpay_order_id',orderId).maybeSingle();
+    if(offlineError&&!['42P01','PGRST205'].includes(offlineError.code))throw offlineError;
+    if(!offlineError&&offlineAttempt){
+      if(!payment?.id||payment.order_id!==orderId)return json(res,400,{error:'Incomplete offline booking payment event'});
+      const verified=await paymentDetails(payment.id);
+      if(verified.order_id!==orderId||verified.status!=='captured'||Number(verified.amount)!==9900
+        ||Number(verified.amount)!==Number(offlineAttempt.booking_fee_paise)||verified.currency!=='INR'){
+        return json(res,400,{error:'Offline booking payment did not match'});
+      }
+      const {data:confirmed,error:confirmError}=await db().rpc('confirm_offline_booking_payment',{
+        p_order_id:orderId,p_payment_id:verified.id,p_amount_paise:Number(verified.amount),p_currency:verified.currency
+      });
+      if(confirmError)throw confirmError;
+      if(!confirmed)return json(res,503,{error:'Offline booking payment attempt was not matched'});
+      return json(res,200,{received:true,confirmed:confirmed.status==='confirmed',status:confirmed.status,reference:offlineAttempt.reference});
+    }
     const {data:attempt,error}=await db().from('online_consultation_payments').select('consultation_id,amount_paise').eq('razorpay_order_id',orderId).maybeSingle();
     if(error)throw error;if(!attempt)return json(res,503,{error:'Payment attempt not yet recorded'});
     if(Number(payment.amount)!==Number(attempt.amount_paise)||payment.currency!=='INR')return json(res,400,{error:'Payment amount mismatch'});

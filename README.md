@@ -41,17 +41,18 @@ Existing anonymous bookings and orders are not automatically associated with cus
 - Free Supabase projects can pause after a period of inactivity, and Vercel's free Hobby plan is for non-commercial use. See SUPABASE+VERCEL notes in the chat reply and check both pricing pages.
 - The browser Supabase publishable key is public by design. Never put a Supabase secret/service-role key in frontend files. Set production Auth redirect URLs in Supabase to the deployed HTTPS domain only, require MFA for staff accounts, and keep the admin allowlist limited to current staff.
 
-## Online video consultations
+## Consultation booking and payment flows
 
-The consultation feature lives in `consult.html`, `privacy.html`, `online_consultations.sql`, and `api/`. The checkout did not contain the existing `/api/create-booking`, `/api/verify-payment`, or `/api/_pay.js` files described in the request, so this feature uses its own Razorpay order, verification, and webhook handlers. Existing clinic visit booking code was left in place. The consultation email sender uses Resend's transactional API because it supports authenticated domain sending and idempotency keys; verify `nilamburvaidyasala.com` with SPF, DKIM, and DMARC before enabling patient mail.
+Online video consultations live in `consult.html`, `privacy.html`, `online_consultations.sql`, and `api/`. The public clinic-visit form in `index.html` uses a separate Razorpay order and verification flow for its fixed ₹99 booking fee; the doctor's consultation fee remains separate. The consultation email sender uses Resend's transactional API because it supports authenticated domain sending and idempotency keys; verify `nilamburvaidyasala.com` with SPF, DKIM, and DMARC before enabling patient mail.
 
 ### Setup order
 
 1. In Supabase SQL Editor, run `online_consultations.sql` after `schema.sql`, `customer_accounts.sql` (if enabled), and `security_hardening.sql`. It creates private consultation tables and RPCs; re-running the same file is supported.
-2. Confirm the four current doctors are in `public.doctors`. In `/admin`, sign in and open **Online consultations** to set the fee and each doctor's weekly video availability. Video slots are independent of clinic visit hours.
-3. In Razorpay, enable UPI checkout and create a webhook pointing to `https://YOUR_DOMAIN/api/razorpay-webhook`. Subscribe to `payment.captured` and `order.paid`, and copy the webhook secret.
-4. Verify `nilamburvaidyasala.com` with Resend and configure SPF/DKIM/DMARC. The sender and clinic-copy inbox must both be `niranjans@nilamburvaidyasala.com`.
-5. Add these **names only** under Vercel Project → Settings → Environment Variables, for Preview/Production as needed:
+2. Run `offline_booking_payments.sql` after `schema.sql`, `customer_accounts.sql`, and `security_hardening.sql`. It adds payment metadata without changing existing bookings, creates the private 15-minute offline-slot reservation/payment records, and disables direct public booking inserts so new online clinic reservations must use verified payment.
+3. Confirm the four current doctors are in `public.doctors`. In `/admin`, sign in and open **Online consultations** to set the fee and each doctor's weekly video availability. Video slots are independent of clinic visit hours.
+4. In Razorpay, enable UPI checkout and create a webhook pointing to `https://YOUR_DOMAIN/api/razorpay-webhook`. Subscribe to `payment.captured` and `order.paid`, and copy the webhook secret.
+5. Verify `nilamburvaidyasala.com` with Resend and configure SPF/DKIM/DMARC. The sender and clinic-copy inbox must both be `niranjans@nilamburvaidyasala.com`.
+6. Add these **names only** under Vercel Project → Settings → Environment Variables, for Preview/Production as needed:
 
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`

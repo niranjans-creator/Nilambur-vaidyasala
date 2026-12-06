@@ -1,9 +1,11 @@
 // ONLINE CONSULTATIONS: verifies Razorpay's checkout signature and server-fetched payment.
 const {db,json,method,body,validUuid,paymentDetails,ensureGoogleMeeting,sendConsultationJobs}=require('./_consult');
+const {assertRazorpayConfig}=require('./_config');
 const crypto=require('node:crypto');
 module.exports=async function(req,res){
   if(!method(req,res,['POST']))return;
   try{
+    assertRazorpayConfig();
     const b=await body(req),id=String(b.consultation_id||''),orderId=String(b.razorpay_order_id||''),paymentId=String(b.razorpay_payment_id||''),signature=String(b.razorpay_signature||'');
     if(!validUuid(id)||!/^order_[A-Za-z0-9]+$/.test(orderId)||!/^pay_[A-Za-z0-9]+$/.test(paymentId)||! /^[a-f0-9]{64}$/i.test(signature))return json(res,400,{error:'Invalid payment confirmation'});
     const expected=crypto.createHmac('sha256',process.env.RAZORPAY_KEY_SECRET||'').update(`${orderId}|${paymentId}`).digest();

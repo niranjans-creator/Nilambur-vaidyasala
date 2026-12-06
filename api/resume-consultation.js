@@ -1,8 +1,10 @@
 // ONLINE CONSULTATIONS: reuses a saved draft and selected slot with a fresh Razorpay order.
 const {db,json,method,body,validUuid,rateLimit,findConsultation,ownsDraft,createRazorpayOrder}=require('./_consult');
+const {assertRazorpayConfig}=require('./_config');
 module.exports=async function(req,res){
   if(!method(req,res,['POST']))return;
   try{
+    assertRazorpayConfig();
     if(!await rateLimit(req))return json(res,429,{error:'Please wait before trying payment again'});
     const b=await body(req);if(!validUuid(b.consultation_id))return json(res,400,{error:'Consultation draft is missing'});
     const c=await findConsultation(b.consultation_id);if(!c||!await ownsDraft(req,c,b.draft_token))return json(res,404,{error:'Consultation draft not found'});

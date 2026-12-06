@@ -131,10 +131,11 @@ begin
     return;
   end if;
 
-  perform pg_advisory_xact_lock(hashtextextended('offline-slot:'||p_dept||'|'||p_date::text||'|'||p_time::text,0));
   update public.offline_booking_payments
     set payment_status='expired',updated_at=now()
-    where payment_status in ('reserved','order_created') and expires_at<=now();
+    where dept=p_dept and appt_date=p_date and appt_time=p_time
+      and payment_status in ('reserved','order_created') and expires_at<=now();
+  perform pg_advisory_xact_lock(hashtextextended('offline-slot:'||p_dept||'|'||p_date::text||'|'||p_time::text,0));
   if exists(select 1 from public.bookings b where b.dept=p_dept and b.appt_date=p_date and b.appt_time=to_char(p_time,'HH24:MI') and b.status<>'cancelled')
     or exists(select 1 from public.offline_booking_payments h where h.dept=p_dept and h.appt_date=p_date and h.appt_time=p_time
       and h.payment_status in ('reserved','order_created') and h.expires_at>now()) then return; end if;
@@ -169,6 +170,7 @@ create or replace function public.confirm_offline_booking_payment(
 declare
   payment public.offline_booking_payments%rowtype;
   already_booked boolean;
+  booking_status text;
   result_status text;
 begin
   select * into payment from public.offline_booking_payments where razorpay_order_id=p_order_id for update;
@@ -176,7 +178,13 @@ begin
   if p_amount_paise is distinct from 9900 or p_amount_paise is distinct from payment.booking_fee_paise
     or p_currency is distinct from 'INR' or p_payment_id is null then raise exception 'Payment amount mismatch'; end if;
   if payment.payment_status='paid' and payment.razorpay_payment_id=p_payment_id then
-    return jsonb_build_object('status','confirmed','reference',payment.reference,'dept',payment.dept,'date',payment.appt_date,'time',payment.appt_time,'payment_timestamp',payment.payment_timestamp);
+    select b.status into booking_status from public.bookings b where b.razorpay_order_id=p_order_id;
+    return jsonb_build_object(
+      'status',case when booking_status in ('confirmed','completed') then 'confirmed' else 'paid_pending_confirmation' end,
+      'booking_status',coalesce(booking_status,'new'),
+      'reference',payment.reference,'dept',payment.dept,'date',payment.appt_date,
+      'time',payment.appt_time,'payment_timestamp',payment.payment_timestamp
+    );
   end if;
   if payment.payment_status in ('payment_conflict','refund_required') then
     if payment.razorpay_payment_id is distinct from p_payment_id then
@@ -208,7 +216,7 @@ begin
 
   begin
     insert into public.bookings(ref,dept,appt_date,appt_time,name,age,phone,note,status,user_id,booking_fee_paise,payment_status,razorpay_order_id,razorpay_payment_id,payment_timestamp)
-    values(payment.reference,payment.dept,payment.appt_date,to_char(payment.appt_time,'HH24:MI'),payment.name,payment.age,payment.phone,payment.note,'confirmed',payment.user_id,9900,'paid',p_order_id,p_payment_id,now());
+    values(payment.reference,payment.dept,payment.appt_date,to_char(payment.appt_time,'HH24:MI'),payment.name,payment.age,payment.phone,payment.note,'new',payment.user_id,9900,'paid',p_order_id,p_payment_id,now());
   exception when unique_violation then
     update public.offline_booking_payments set payment_status='payment_conflict',razorpay_payment_id=p_payment_id,payment_timestamp=now(),updated_at=now() where id=payment.id;
     insert into public.bookings(ref,dept,appt_date,appt_time,name,age,phone,note,status,user_id,booking_fee_paise,payment_status,razorpay_order_id,razorpay_payment_id,payment_timestamp)
@@ -217,7 +225,7 @@ begin
     return jsonb_build_object('status','payment_conflict','reference',payment.reference);
   end;
   update public.offline_booking_payments set payment_status='paid',razorpay_payment_id=p_payment_id,payment_timestamp=now(),updated_at=now() where id=payment.id;
-  return jsonb_build_object('status','confirmed','reference',payment.reference,'dept',payment.dept,'date',payment.appt_date,'time',payment.appt_time,'payment_timestamp',now());
+  return jsonb_build_object('status','paid_pending_confirmation','reference',payment.reference,'dept',payment.dept,'date',payment.appt_date,'time',payment.appt_time,'payment_timestamp',now());
 end;
 $$;
 

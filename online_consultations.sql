@@ -133,13 +133,10 @@ drop policy if exists "patients read own online consultations" on public.online_
 create policy "patients read own online consultations" on public.online_consultations
   for select to authenticated using (user_id = auth.uid());
 
--- Private reports bucket. Patients receive short-lived signed upload tokens from the server;
--- no browser role can list or read objects. Admin file links are also short-lived server signatures.
-insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
-values ('consultation-reports','consultation-reports',false,5242880,array['image/jpeg','image/png','image/webp','application/pdf'])
-on conflict (id) do update set public=false, file_size_limit=5242880,
-  allowed_mime_types=array['image/jpeg','image/png','image/webp','application/pdf'];
-drop policy if exists "online consultation reports server only" on storage.objects;
+-- Configure consultation-reports in Supabase Dashboard > Storage as a private bucket,
+-- with a 5 MB limit and JPEG, PNG, WebP, and PDF allowed.
+-- Do not add browser-role policies; APIs use signed upload/download URLs.
+-- Supabase-managed Storage tables and policies are not modified by this migration.
 
 create or replace function public.reserve_online_consultation(
   p_consultation_id uuid, p_date date, p_time time

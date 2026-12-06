@@ -621,7 +621,7 @@ footer .lg img{object-fit:cover}
 <h3 style="margin-top:24px">2 · Date &amp; time</h3>
 <label for="date" style="margin-top:0">Preferred date</label>
 <input type="date" id="date">
-<p class="muted" style="margin:6px 0 0">Your selected slot is held for 15 minutes while you pay. Successful payment confirms the appointment.</p>
+<p class="muted" style="margin:6px 0 0">Your selected slot is held for 15 minutes while you pay. The clinic will review and confirm your appointment after payment.</p>
 <label>Preferred time</label>
 <div class="slots" id="slots"><span class="muted">Select a department and date first.</span></div>
 </div>
@@ -641,8 +641,8 @@ footer .lg img{object-fit:cover}
 </div>
 
 <div id="done" class="panel ok" hidden>
-<h3 id="doneHeading">Appointment confirmed</h3>
-<p class="muted" id="doneMessage">Your ₹99 booking fee has been paid. The doctor's consultation fee is separate and payable at the clinic.</p>
+<h3 id="doneHeading">Payment received — awaiting clinic confirmation</h3>
+<p class="muted" id="doneMessage">Your ₹99 booking fee has been paid. The clinic will confirm your appointment separately. The doctor's consultation fee is separate and payable at the clinic.</p>
 <div class="ref" id="ref"></div>
 <div class="sum" id="sum"></div>
 <button class="btn ghost" id="again">Book another visit</button>
@@ -818,7 +818,7 @@ async function cancelCustomerOrder(code,phone,reason){
   await loadAccount();await trackLookup(code,phone);
 }
 // ONLINE CONSULTATIONS: fetch only the signed-in user’s RLS-filtered rows.
-async function loadAccount(){if(!currentUser)return;const uid=currentUser.id;const[profile,bookings,orders,consultations]=await Promise.all([sb.from("profiles").select("full_name,phone").eq("id",uid).maybeSingle(),sb.from("bookings").select("ref,dept,appt_date,appt_time,status").eq("user_id",uid).order("created_at",{ascending:false}),sb.from("orders").select("oid,phone,items,total,status,created_at").eq("user_id",uid).order("created_at",{ascending:false}),sb.from("online_consultations").select("reference,doctor_name,department,appointment_date,appointment_time,status,payment_status,meeting_url,created_at").eq("user_id",uid).order("created_at",{ascending:false})]);if(!currentUser||currentUser.id!==uid)return;currentAccountOrders=orders.data||[];if(profile.error){$("profileErr").textContent="Could not load your profile. Please try again."}else if(profile.data){$("profileName").value=profile.data.full_name||"";$("profilePhone").value=profile.data.phone||"";if(!$("name").value)$("name").value=profile.data.full_name||"";if(!$("phone").value)$("phone").value=profile.data.phone||""}const dt=d=>new Date(d+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});$("myBookings").innerHTML=bookings.error?'<p class="muted">Could not load bookings. Please try again.</p>':bookings.data.length?bookings.data.map(b=>`<div class="card"><b>${esc(b.dept)}</b> · ${esc(dt(b.appt_date))} · ${esc(b.appt_time)}<br><span class="muted">Reference ${esc(b.ref||"—")} · ${esc(b.status)}</span></div>`).join(""):'<p class="muted">No bookings yet.</p>';
+async function loadAccount(){if(!currentUser)return;const uid=currentUser.id;const[profile,bookings,orders,consultations]=await Promise.all([sb.from("profiles").select("full_name,phone").eq("id",uid).maybeSingle(),sb.from("bookings").select("ref,dept,appt_date,appt_time,status,payment_status").eq("user_id",uid).order("created_at",{ascending:false}),sb.from("orders").select("oid,phone,items,total,status,created_at").eq("user_id",uid).order("created_at",{ascending:false}),sb.from("online_consultations").select("reference,doctor_name,department,appointment_date,appointment_time,status,payment_status,meeting_url,created_at").eq("user_id",uid).order("created_at",{ascending:false})]);if(!currentUser||currentUser.id!==uid)return;currentAccountOrders=orders.data||[];if(profile.error){$("profileErr").textContent="Could not load your profile. Please try again."}else if(profile.data){$("profileName").value=profile.data.full_name||"";$("profilePhone").value=profile.data.phone||"";if(!$("name").value)$("name").value=profile.data.full_name||"";if(!$("phone").value)$("phone").value=profile.data.phone||""}const dt=d=>new Date(d+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});$("myBookings").innerHTML=bookings.error?'<p class="muted">Could not load bookings. Please try again.</p>':bookings.data.length?bookings.data.map(b=>{const status=b.payment_status==="paid"&&b.status==="new"?"Awaiting clinic confirmation":b.status;return`<div class="card"><b>${esc(b.dept)}</b> · ${esc(dt(b.appt_date))} · ${esc(b.appt_time)}<br><span class="muted">Reference ${esc(b.ref||"—")} · ${esc(status)}</span></div>`}).join(""):'<p class="muted">No bookings yet.</p>';
   $("myConsultations").innerHTML=consultations.error?'<p class="muted">Could not load consultations. Please try again.</p>':consultations.data.length?consultations.data.map(c=>{const when=c.appointment_date?new Date(`${c.appointment_date}T${String(c.appointment_time).slice(0,5)}:00+05:30`):null;const joined=when&&Date.now()>=when.getTime()-10*60000;const dateText=when?new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"}).format(when)+" IST":"Time not selected";return `<div class="card"><b>${esc(c.doctor_name)}</b> · ${esc(c.department)}<br><span class="muted">${esc(dateText)} · ${esc(c.status)} · ${esc(c.payment_status)} · ${esc(c.reference)}</span>${c.status==="confirmed"?joined?`<p><a class="btn" href="${esc(c.meeting_url)}" target="_blank" rel="noopener">Join video consultation</a></p>`:'<p class="muted">Meeting link available 10 minutes before your appointment.</p>':""}</div>`}).join(""):'<p class="muted">No online consultations yet. <a href="consult.html">Consult online</a></p>';
   $("myOrders").innerHTML=orders.error?'<p class="muted">Could not load orders. Please try again.</p>':currentAccountOrders.length?currentAccountOrders.map((o,i)=>`<div class="card"><b>Order ${esc(o.oid||"")}</b> · ₹${Number(o.total||0).toLocaleString("en-IN")}<br><span class="muted">${esc(o.status)} · ${esc(new Date(o.created_at).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}))}</span><div class="muted">${(o.items||[]).map(i=>`${esc(i.n)} × ${Number(i.q)||0}`).join(", ")}</div><p><button type="button" class="btn ghost" data-track-order="${i}" aria-label="Track order ${esc(o.oid)}">Track</button></p>${["new","confirmed"].includes(o.status)?`<label for="cancelReason${i}">Reason (optional)</label><select id="cancelReason${i}" data-cancel-reason="${i}"><option value="">Choose a reason (optional)</option><option value="ordered by mistake">Ordered by mistake</option><option value="found a better price">Found a better price</option><option value="delivery too slow">Delivery too slow</option><option value="other">Other</option></select><button type="button" class="btn ghost" data-cancel-order="${i}" aria-label="Cancel order ${esc(o.oid)}">Cancel order</button>`:["shipped","delivered"].includes(o.status)?'<p class="muted">This order has already shipped. Please call 9446549329.</p>':""}</div>`).join(""):'<p class="muted">No orders yet.</p>';
   $("myOrders").querySelectorAll("[data-track-order]").forEach(b=>b.onclick=async()=>{const o=currentAccountOrders[Number(b.dataset.trackOrder)];$("trackCode").value=o.oid;$("trackPhone").value=o.phone||"";$("track").scrollIntoView({behavior:"smooth"});await trackLookup(o.oid,o.phone||"")});
@@ -883,15 +883,17 @@ function showRetryPayment(){
   if(expired){bookingReservation=null;checkoutPayload=null;requestKey=null;$("submit").disabled=false;setBookingFieldsDisabled(false)}
 }
 function renderPaidBooking(data,status){
-  const confirmed=status==="confirmed",dt=new Date(dEl.value+"T00:00:00").toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  $("doneHeading").textContent=confirmed?"Appointment confirmed":"Payment received — booking needs attention";
-  $("doneMessage").textContent=confirmed
-    ?"Your ₹99 booking fee has been paid. The doctor's consultation fee is separate and payable at the clinic."
-    :"We received your ₹99 payment, but could not confirm this slot. The clinic will contact you about the payment. Please call 9446549329 if you need help.";
+  const paidPendingConfirmation=status==="paid_pending_confirmation",clinicConfirmed=status==="confirmed",dt=new Date(dEl.value+"T00:00:00").toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  $("doneHeading").textContent=clinicConfirmed?"Appointment confirmed by the clinic":paidPendingConfirmation?"Payment received — awaiting clinic confirmation":"Payment received — booking needs attention";
+  $("doneMessage").textContent=clinicConfirmed
+    ?"The clinic has confirmed your appointment. Your ₹99 booking fee is paid; the doctor's consultation fee is separate and payable at the clinic."
+    :paidPendingConfirmation
+      ?"Your ₹99 booking fee has been paid. The clinic will confirm your appointment separately. The doctor's consultation fee is separate and payable at the clinic."
+      :"We received your ₹99 payment, but could not confirm this slot. The clinic will contact you about the payment. Please call 9446549329 if you need help.";
   $("ref").textContent=data.reference||bookingReservation?.reference||"";
   $("sum").innerHTML=`<b>Patient:</b> ${esc($("name").value.trim())}<br><b>Department:</b> ${esc(state.dept)}<br><b>Appointment date:</b> ${esc(dt)}<br><b>Preferred time:</b> ${esc(fmt(state.time))}<br><b>Booking fee:</b> ₹99`;
   $("bookForm").hidden=true;$("done").hidden=false;$("done").scrollIntoView({block:"center"});
-  if(currentUser&&confirmed)loadAccount();
+  if(currentUser&&(paidPendingConfirmation||clinicConfirmed))loadAccount();
 }
 async function verifyOfflinePayment(){
   if(!verificationPayload||bookingBusy)return;
@@ -917,7 +919,7 @@ function openOfflineCheckout(){
   },modal:{ondismiss:()=>{if(bookingBusy&&verificationPayload)return;setBookingError("Payment was cancelled. No appointment is confirmed until payment is verified.");showRetryPayment()} }};
   const checkout=new window.Razorpay(options);
   checkout.on("payment.failed",()=>{setBookingError("Payment did not complete. No appointment is confirmed. You can retry within 15 minutes.");showRetryPayment()});
-  try{checkout.open();setBookingError("Complete payment in Razorpay to confirm your appointment.")}catch(error){bookingBusy=false;setBookingError("Could not open secure checkout. Please try again.");showRetryPayment()}
+  try{checkout.open();setBookingError("Complete payment in Razorpay. The clinic will confirm your appointment separately.")}catch(error){bookingBusy=false;setBookingError("Could not open secure checkout. Please try again.");showRetryPayment()}
 }
 $("submit").onclick=async()=>{
   if(bookingBusy)return;

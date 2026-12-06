@@ -1,12 +1,12 @@
 # Nilambur Vaidyasala – Supabase + Vercel
 
-Files: `index.html` (public site), `products.html` (featured product storefront), `admin.html` (staff dashboard), `supabase.js` (your keys), `schema.sql` (database + security), `doctor_directory.sql` (poster doctor records), `order_tracking.sql` (order tracking and cancellation), `vercel.json`, `logo.png`.
+Files: `index.html` (public site), `products.html` (featured product storefront), `admin.html` (staff dashboard), `supabase.js` (loads environment-specific public configuration), SQL setup/migrations, `vercel.json`, `logo.png`.
 
 ## 1. Supabase (about 15 minutes)
 1. supabase.com → **New project** (pick the Mumbai region, `ap-south-1`).
 2. **SQL Editor** → open `schema.sql`, make sure the admin email at the bottom is yours, paste, **Run**.
 3. **Authentication → Users → Add user**: create the admin with the same email and a strong password (tick auto-confirm).
-4. **Project Settings → API**: copy the Project URL and the `anon` public key into `supabase.js`. Never use the `service_role` key in these files.
+4. Configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` as Vercel environment variables. The browser reads only this public URL/key from `/api/public-config`; never put `SUPABASE_SERVICE_ROLE_KEY` in frontend files or client-visible variables.
 5. To enable customer accounts, run `customer_accounts.sql` in **SQL Editor** after `schema.sql`. Under **Authentication → Sign In / Providers**, enable email/password sign-ups. Under **Authentication → URL Configuration**, allow `http://127.0.0.1:8000/**` for local testing and your deployed site URL for password-reset links.
 6. To add the poster's doctors to the admin-managed doctor list, run `doctor_directory.sql` in **SQL Editor**.
 7. Run `security_hardening.sql` in **SQL Editor** after the other SQL files. This enforces appointment schedules in the database and moves order creation to a trusted database function that looks up current product prices. Re-run this file after deploying its changes.
@@ -17,7 +17,7 @@ Files: `index.html` (public site), `products.html` (featured product storefront)
 - Easiest: put this folder in a GitHub repo → vercel.com → **Add New → Project** → import it → Framework **Other**, no build command, leave output directory empty → **Deploy**.
 - Or CLI: `npm i -g vercel`, then run `vercel` in this folder, and `vercel --prod`.
 - Add your own domain under **Project → Settings → Domains**.
-- After updating the static files, deploy the project on Vercel with no build command or framework preset (or run `vercel --prod` from the project directory). No build step is needed. Keep `supabase.js` publishable-key-only and keep `vercel.json` so the CSP remains active.
+- After updating the static files, deploy the project on Vercel with no build command or framework preset (or run `vercel --prod` from the project directory). No build step is needed. Keep `supabase.js` free of credentials and keep `vercel.json` so the CSP remains active.
 
 ## Order feature checklist
 - Guest tracking: correct order code and phone display the order; a wrong phone shows only “We couldn't find an order with those details”.
@@ -33,7 +33,7 @@ Files: `index.html` (public site), `products.html` (featured product storefront)
 - Public site `/`: customers can create accounts, sign in, manage a profile, and see bookings/orders made while signed in. Patients can also book without an account; double booking is blocked by the database. Customers can place cash-on-delivery orders.
 - Appointment schedules: General Physician and Skin & Beauty Care Monday–Saturday, 9 am–5 pm; Orthopaedics & Sports Injury Monday/Thursday 10 am–12 pm; Spine & Back Care Sunday 3–5 pm. Weekday 30-minute booking slots run through 4:30 pm. Re-run `security_hardening.sql` in Supabase after updating the schedule validator.
 - Admin `/admin`: sign in to manage products and doctors (with photo upload), see charts, update order/booking status, search and export CSV. Cancelling a booking frees its slot.
-- `vercel.json` adds browser security headers and a Content Security Policy for the current Supabase project. If the Supabase project URL or external assets change, update that policy too.
+- `vercel.json` adds browser security headers and a Content Security Policy allowing the production and isolated staging Supabase project hosts. If either project URL or external assets change, update that policy too.
 
 Existing anonymous bookings and orders are not automatically associated with customer accounts; only new bookings and orders made while signed in appear in an account.
 
@@ -43,7 +43,7 @@ Existing anonymous bookings and orders are not automatically associated with cus
 
 ## Consultation booking and payment flows
 
-Online video consultations live in `consult.html`, `privacy.html`, `online_consultations.sql`, and `api/`. The public clinic-visit form in `index.html` uses a separate Razorpay order and verification flow for its fixed ₹99 booking fee; the doctor's consultation fee remains separate. The consultation email sender uses Resend's transactional API because it supports authenticated domain sending and idempotency keys; verify `nilamburvaidyasala.com` with SPF, DKIM, and DMARC before enabling patient mail.
+Online video consultations live in `consult.html`, `privacy.html`, `online_consultations.sql`, and `api/`. The public clinic-visit form in `index.html` uses a separate Razorpay order and verification flow for its fixed ₹99 booking fee; payment records the booking request, and clinic staff confirm the appointment separately. The doctor's consultation fee remains separate. The consultation email sender uses Resend's transactional API because it supports authenticated domain sending and idempotency keys; verify `nilamburvaidyasala.com` with SPF, DKIM, and DMARC before enabling patient mail.
 
 ### Setup order
 
@@ -55,6 +55,7 @@ Online video consultations live in `consult.html`, `privacy.html`, `online_consu
 6. Add these **names only** under Vercel Project → Settings → Environment Variables, for Preview/Production as needed:
 
    - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY` (publishable/anon key; returned only by `/api/public-config`)
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `RAZORPAY_KEY_ID`
    - `RAZORPAY_KEY_SECRET`
@@ -63,9 +64,12 @@ Online video consultations live in `consult.html`, `privacy.html`, `online_consu
    - `RESEND_API_KEY`
    - `CRON_SECRET`
    - `APP_URL`
+   - `EMAILS_ENABLED`
    - Optional: `MEETING_PROVIDER`, `JITSI_DOMAIN`
 
-   Set `CLINIC_EMAIL` to the single clinic address above. Never put any secret in `supabase.js` or another browser file. `APP_URL` should be the canonical HTTPS site URL. The default meeting provider is Jitsi; use a managed/private meeting provider for consultations that require authenticated room access.
+   For **Vercel Preview**, scope values to Preview and use only isolated Supabase project `ypmbuevfebvtfgldtbrb` and Razorpay test credentials (`RAZORPAY_KEY_ID` must start with `rzp_test_`). Set `EMAILS_ENABLED=false` and `MEETING_PROVIDER=jitsi`; Preview code blocks Resend and Google Calendar invitations regardless of email settings. Configure the Razorpay webhook in **Test Mode** to the Preview deployment URL ending in `/api/razorpay-webhook`, subscribing to `payment.captured` and `order.paid`, and use its test webhook secret. Keep test-project Auth email delivery disabled or routed to a test inbox and use synthetic patient addresses. `VERCEL_ENV` and `VERCEL_URL` are supplied by Vercel. The public config endpoint returns HTTP 503 if Supabase configuration is missing or Preview points anywhere other than the test project; there is no production fallback. It returns only the Supabase URL and public anon/publishable key—service-role and payment secrets remain server-only. Configure production separately with its production Supabase project and live Razorpay keys. Enable production mail only with `EMAILS_ENABLED=true`.
+
+   For isolated database testing, run [test_database_setup.sql](./test_database_setup.sql) only in the separate Supabase test project. The Vercel Preview database and Razorpay configuration must also use their test environments; no production database or payment fallback is used.
 6. Redeploy on Vercel with no build command. `vercel.json` retains the existing CSP and adds Razorpay Checkout/API script, frame, connection, and form destinations. It also schedules the reminder/cleanup endpoint every five minutes; ensure the Vercel plan/project supports Cron Jobs at that cadence.
 7. Publish `privacy.html` and have the clinic review the retention/deletion terms and telemedicine notice before collecting health information. Supabase, Vercel, Resend, and the meeting provider must be configured for the clinic's privacy and retention obligations.
 

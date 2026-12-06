@@ -1,11 +1,12 @@
 // ONLINE CONSULTATIONS: shared Node 22 CommonJS server helpers.
 const crypto = require('node:crypto');
 const { createClient } = require('@supabase/supabase-js');
+const { assertRazorpayConfig, configuredAppUrl, configuredSupabaseUrl, isPreviewEnvironment } = require('./_config');
 
 let client;
 function db() {
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error('Server Supabase configuration is missing');
-  if (!client) client = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error('Server Supabase configuration is missing');
+  if (!client) client = createClient(configuredSupabaseUrl(), process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   return client;
 }
 function json(res, status, data) { res.setHeader('Content-Type','application/json; charset=utf-8'); res.setHeader('Cache-Control','no-store'); res.status(status).json(data); }
@@ -44,6 +45,7 @@ async function googleAccessToken() {
   const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error_description||'Google authentication failed');return data.access_token;
 }
 async function ensureGoogleMeeting(consultationId) {
+  if (process.env.VERCEL_ENV !== 'production') return null;
   if((process.env.MEETING_PROVIDER||'jitsi').toLowerCase()!=='google')return null;
   const calendarId=process.env.GOOGLE_CALENDAR_ID;if(!calendarId)throw new Error('Google Calendar ID is not configured');
   const c=await findConsultation(consultationId),tokenValue=await googleAccessToken(),eventId=`nv${consultationId.replace(/-/g,'')}`,base=`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`;
@@ -96,7 +98,7 @@ async function getFee() {
   if(error) throw error; return Number(data.fee_paise);
 }
 async function razorpay(path, options={}) {
-  if(!process.env.RAZORPAY_KEY_ID||!process.env.RAZORPAY_KEY_SECRET) throw new Error('Server payment configuration is missing');
+  assertRazorpayConfig();
   const auth=Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString('base64');
   const r=await fetch(`https://api.razorpay.com/v1/${path}`,{...options,headers:{Authorization:`Basic ${auth}`,'Content-Type':'application/json',...(options.headers||{})}});
   const data=await r.json().catch(()=>({})); if(!r.ok){const error=new Error(data.error?.description||'Payment provider request failed');error.status=r.status;throw error} return data;
@@ -127,6 +129,7 @@ async function createJobs(consultationId, kinds) {
   if(error) throw error;
 }
 async function sendMail(to,subject,html,jobId,attachments=[]) {
+  if(process.env.VERCEL_ENV!=='production'||process.env.EMAILS_ENABLED!=='true') throw new Error('Email delivery is disabled in this environment');
   const clinic=process.env.CLINIC_EMAIL;
   if(clinic!=='niranjans@nilamburvaidyasala.com'||!process.env.RESEND_API_KEY) throw new Error('Server email configuration is missing');
   const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':`online-consult-${jobId}`},body:JSON.stringify({from:`Nilambur Vaidyasala <${clinic}>`,to:[to],reply_to:clinic,subject,html,attachments})});
@@ -141,6 +144,7 @@ function mailDetails(c) {
   return {when,join,subjectClinic:`[${c.doctor_name}] Online consultation, ${when.replace(' IST','')} (${c.reference})`,subjectPatient:`Online consultation · ${when} · ${c.reference}`};
 }
 async function sendJob(job) {
+  if(process.env.VERCEL_ENV!=='production'||process.env.EMAILS_ENABLED!=='true') return false;
   const s=db();
   const {data:claimed,error:claimError}=await s.rpc('claim_online_consult_email_job',{p_job_id:job.id});
   if(claimError) throw claimError;
@@ -164,11 +168,11 @@ async function sendJob(job) {
       else if(paymentConflict){subject=`[${c.doctor_name}] Payment received; appointment needs attention (${c.reference})`;html=`<p>A payment was received for ${escapeHtml(c.patient_name)}'s consultation, but the original time ${escapeHtml(when)} could not be confirmed.</p><p>Review this consultation in the admin dashboard and arrange another time or mark the payment refunded in Razorpay.</p><p>Reference: ${escapeHtml(c.reference)}</p>`;}
       else if(clinicReport){
         to=process.env.ADMIN_EMAIL||process.env.CLINIC_EMAIL;subject=`Consultation report · ${c.reference} · ${c.payment_status==='paid'?'Payment Confirmed':'Payment Pending'}`;
-        const reportUrl=`${process.env.APP_URL||'https://nilamburvaidyasala.com'}/admin.html?tab=online&reference=${encodeURIComponent(c.reference)}`;
+        const reportUrl=`${configuredAppUrl()}/admin.html?tab=online&reference=${encodeURIComponent(c.reference)}`;
         html=`<p>A consultation report has been generated.</p><p>Patient: ${escapeHtml(c.patient_name)} · Appointment: ${escapeHtml(when)}.</p><p>Payment status: <b>${c.payment_status==='paid'?'Payment Confirmed':'Payment Pending'}</b>.</p><p><a href="${escapeHtml(reportUrl)}">Open this consultation in the admin dashboard</a></p>`;
         attachments=[{filename:`${c.reference}-consultation-report.html`,content:Buffer.from(c.report_html||'').toString('base64'),content_type:'text/html'}];
       } else {
-        const reportUrl=`${process.env.APP_URL||'https://nilamburvaidyasala.com'}/admin.html?tab=online&reference=${encodeURIComponent(c.reference)}`;
+        const reportUrl=`${configuredAppUrl()}/admin.html?tab=online&reference=${encodeURIComponent(c.reference)}`;
         html=`<p>Patient: ${escapeHtml(c.patient_name)}, age ${Number(c.age)}.</p><p>Phone: ${escapeHtml(c.phone)} · Email: ${escapeHtml(c.patient_email)}</p>${questionnaireSummary(c.questionnaire)}<p>Reports: <a href="${escapeHtml(reportUrl)}">Open reports in the admin dashboard</a></p><p>Meeting: <a href="${join}">${join}</a></p>`;
       }
     }
@@ -181,6 +185,7 @@ async function sendJob(job) {
   }
 }
 async function sendConsultationJobs(id) {
+  if(process.env.VERCEL_ENV!=='production'||process.env.EMAILS_ENABLED!=='true') return;
   const {data,error}=await db().from('online_consultation_email_jobs').select('id').eq('consultation_id',id).in('state',['pending','failed']);
   if(error) throw error;
   for(const job of data||[]) await sendJob(job);

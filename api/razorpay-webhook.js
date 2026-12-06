@@ -1,10 +1,12 @@
 // ONLINE CONSULTATIONS: signed, idempotent Razorpay webhook backup path.
 const {db,json,method,razorpay,paymentDetails,sendConsultationJobs}=require('./_consult');
+const {assertRazorpayConfig}=require('./_config');
 const crypto=require('node:crypto');
 async function rawBody(req){const parts=[];let size=0;for await(const p of req){size+=p.length;if(size>1048576)throw new Error('Webhook too large');parts.push(p)}return Buffer.concat(parts)}
 module.exports=async function(req,res){
   if(!method(req,res,['POST']))return;
   try{
+    assertRazorpayConfig();
     const raw=await rawBody(req),signature=String(req.headers['x-razorpay-signature']||''),secret=process.env.RAZORPAY_WEBHOOK_SECRET||'';
     if(!secret||!/^[a-f0-9]{64}$/i.test(signature))return json(res,401,{error:'Invalid webhook signature'});
     const expected=crypto.createHmac('sha256',secret).update(raw).digest(),received=Buffer.from(signature,'hex');
@@ -37,7 +39,7 @@ module.exports=async function(req,res){
       });
       if(confirmError)throw confirmError;
       if(!confirmed)return json(res,503,{error:'Offline booking payment attempt was not matched'});
-      return json(res,200,{received:true,confirmed:confirmed.status==='confirmed',status:confirmed.status,reference:offlineAttempt.reference});
+      return json(res,200,{received:true,payment_received:true,status:confirmed.status,reference:offlineAttempt.reference});
     }
     const {data:attempt,error}=await db().from('online_consultation_payments').select('consultation_id,amount_paise').eq('razorpay_order_id',orderId).maybeSingle();
     if(error)throw error;if(!attempt)return json(res,503,{error:'Payment attempt not yet recorded'});

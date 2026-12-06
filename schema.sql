@@ -82,11 +82,11 @@ create policy "admin manages bookings" on bookings for all to authenticated usin
 create policy "public creates orders" on orders for insert to anon, authenticated with check (status = 'new' and payment = 'COD');
 create policy "admin manages orders" on orders for all to authenticated using (is_admin()) with check (is_admin());
 
--- Image storage (product + doctor photos)
-insert into storage.buckets(id, name, public) values ('images','images', true) on conflict do nothing;
-create policy "public reads images" on storage.objects for select using (bucket_id = 'images');
-create policy "admin writes images" on storage.objects for all to authenticated
-  using (bucket_id = 'images' and is_admin()) with check (bucket_id = 'images' and is_admin());
+-- Storage is Supabase-managed. In Dashboard > Storage, create a public "images" bucket.
+-- Add "public reads images": SELECT for role public, USING (bucket_id = 'images').
+-- Add "admin writes images": ALL for authenticated, with USING and WITH CHECK:
+--   bucket_id = 'images' AND public.is_admin().
+-- Do not create policies or change grants on storage.objects through this migration.
 
 -- 2) YOUR admin login email (create the same user in Authentication > Users):
 insert into admins(email) values ('mditniranjan@gmail.com');

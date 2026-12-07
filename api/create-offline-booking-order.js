@@ -1,6 +1,6 @@
 // OFFLINE BOOKINGS: reserve a clinic slot and create the fixed ₹99 booking-fee order.
-const {db,json,method,body,text,phone,rateLimit,getUser,razorpay}=require('./_consult');
-const {assertRazorpayConfig}=require('./_config');
+const {db,json,method,body,text,phone,rateLimit,getUser,razorpay}=require('../.server/_consult');
+const {assertRazorpayConfig}=require('../.server/_config');
 
 module.exports=async function(req,res){
   if(!method(req,res,['POST']))return;

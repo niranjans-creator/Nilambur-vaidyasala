@@ -68,7 +68,13 @@
     }
   ],
   "rewrites": [
+    {"source":"/api/consultation-settings","destination":"/api/consultation-admin?__dispatch=settings"},
+    {"source":"/api/online-slots","destination":"/api/online-doctors?__dispatch=slots"},
+    {"source":"/api/verify-offline-booking-payment","destination":"/api/verify-consultation?__dispatch=offlineBooking"},
     {"source":"/products","destination":"/products.html"},
     {"source":"/products/(.*)","destination":"/product-detail.html?slug=$1"}
+  ],
+  "routes": [
+    {"src":"^/\\.server(?:/.*)?$","status":404}
   ]
 }

@@ -1,6 +1,6 @@
 // OFFLINE BOOKINGS: verifies Razorpay Checkout signature and the captured payment with Razorpay.
-const {db,json,method,body,paymentDetails}=require('./_consult');
-const {assertRazorpayConfig}=require('./_config');
+const {db,json,method,body,paymentDetails}=require('../_consult');
+const {assertRazorpayConfig}=require('../_config');
 const crypto=require('node:crypto');
 
 module.exports=async function(req,res){

@@ -1,5 +1,5 @@
 // ONLINE CONSULTATIONS: validates and stores the health questionnaire before payment.
-const {db,json,method,body,text,email,phone,validUuid,token,hash,reference,makeMeetingUrl,signUploadLinks,rateLimit,findConsultation,ownsDraft,getFee,getUser}=require('./_consult');
+const {db,json,method,body,text,email,phone,validUuid,token,hash,reference,makeMeetingUrl,signUploadLinks,rateLimit,findConsultation,ownsDraft,getFee,getUser}=require('../.server/_consult');
 const ALLOWED_TYPES=new Set(['image/jpeg','image/png','image/webp','application/pdf']);
 module.exports=async function(req,res){
   if(!method(req,res,['POST']))return;

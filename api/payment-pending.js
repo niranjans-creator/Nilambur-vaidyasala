@@ -1,5 +1,5 @@
 // ONLINE CONSULTATIONS: releases a checkout hold after a close or a failed payment.
-const {db,json,method,body,validUuid,findConsultation,ownsDraft}=require('./_consult');
+const {db,json,method,body,validUuid,findConsultation,ownsDraft}=require('../.server/_consult');
 module.exports=async function(req,res){
   if(!method(req,res,['POST']))return;
   try{

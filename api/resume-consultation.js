@@ -1,6 +1,6 @@
 // ONLINE CONSULTATIONS: reuses a saved draft and selected slot with a fresh Razorpay order.
-const {db,json,method,body,validUuid,rateLimit,findConsultation,ownsDraft,createRazorpayOrder}=require('./_consult');
-const {assertRazorpayConfig}=require('./_config');
+const {db,json,method,body,validUuid,rateLimit,findConsultation,ownsDraft,createRazorpayOrder}=require('../.server/_consult');
+const {assertRazorpayConfig}=require('../.server/_config');
 module.exports=async function(req,res){
   if(!method(req,res,['POST']))return;
   try{

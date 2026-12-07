@@ -1,5 +1,5 @@
 // ONLINE CONSULTATIONS: exposes free date/time values only; never returns patient rows.
-const {db,json,method,validUuid}=require('./_consult');
+const {db,json,method,validUuid}=require('../_consult');
 const TZ='Asia/Kolkata';
 function localDate(d=new Date()){return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 function addDays(iso,n){const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}

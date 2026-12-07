@@ -1,4 +1,4 @@
-const { publicSupabaseConfig } = require('./_config');
+const { publicSupabaseConfig } = require('../.server/_config');
 
 module.exports = function(req, res) {
   res.setHeader('Cache-Control', 'no-store, private, max-age=0');

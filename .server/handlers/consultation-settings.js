@@ -1,5 +1,5 @@
 // ONLINE CONSULTATIONS: admin-only doctor availability and fee configuration.
-const {db,json,method,body,validUuid,isAdmin}=require('./_consult');
+const {db,json,method,body,validUuid,isAdmin}=require('../_consult');
 function validTime(t){return typeof t==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t)}
 module.exports=async function(req,res){
   const user=await isAdmin(req);if(!user)return json(res,403,{error:'Admin access required'});

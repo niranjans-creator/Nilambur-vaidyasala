@@ -1,5 +1,5 @@
 // ONLINE CONSULTATIONS: expires 15-minute holds, queues reminders and retries mail.
-const {db,json,method,sendJob}=require('./_consult');
+const {db,json,method,sendJob}=require('../.server/_consult');
 function datetime(date,time){return new Date(`${date}T${String(time).slice(0,8)}+05:30`)}
 module.exports=async function(req,res){
   if(!method(req,res,['GET','POST']))return;

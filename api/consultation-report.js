@@ -1,5 +1,5 @@
 // ONLINE CONSULTATIONS: idempotently generates a patient-facing report.
-const {db,json,method,body,validUuid,findConsultation,ownsDraft,isAdmin,escapeHtml,formatIst,createJobs,sendConsultationJobs,crypto}=require('./_consult');
+const {db,json,method,body,validUuid,findConsultation,ownsDraft,isAdmin,escapeHtml,formatIst,createJobs,sendConsultationJobs,crypto}=require('../.server/_consult');
 
 function reportHtml(c){
   const q=c.questionnaire||{};

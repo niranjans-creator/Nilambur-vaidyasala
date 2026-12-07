@@ -1,6 +1,6 @@
 // ONLINE CONSULTATIONS: reserves an IST slot, then creates the Razorpay payment order.
-const {db,json,method,body,validUuid,rateLimit,findConsultation,ownsDraft,createRazorpayOrder}=require('./_consult');
-const {assertRazorpayConfig}=require('./_config');
+const {db,json,method,body,validUuid,rateLimit,findConsultation,ownsDraft,createRazorpayOrder}=require('../.server/_consult');
+const {assertRazorpayConfig}=require('../.server/_config');
 module.exports=async function(req,res){
   if(!method(req,res,['POST'])) return;
   try{

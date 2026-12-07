@@ -27,6 +27,23 @@
       ]
     },
     {
+      "source": "/reset-password(.html)?",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate"
+        },
+        {
+          "key": "Pragma",
+          "value": "no-cache"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
       "source": "/admin(.html)?",
       "headers": [
         {

@@ -36,7 +36,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 </head><body class="page-admin">
 <div id="login" class="box"><img src="logo.png" alt="Nilambur Vaidyasala"><h3>Admin sign in</h3>
 <label for="em">Email</label><input id="em" type="email" autocomplete="username"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
-<p class="err" id="lerr"></p><button class="btn" id="li" style="width:100%">Sign in</button></div>
+<p class="err" id="lerr" role="status" aria-live="polite"></p><button class="btn" id="li" style="width:100%">Sign in</button><button class="btn o" id="forgot" type="button" style="width:100%;margin-top:10px">Forgot password?</button></div>
 
 <div id="app" hidden>
 <header><b><img class="admin-logo" src="logo.png" alt="">Nilambur Vaidyasala · Admin</b>
@@ -90,6 +90,7 @@ let D={products:[],doctors:[],orders:[],bookings:[]},charts={},timer,pImg="",dIm
 const {data:{session}}=await sb.auth.getSession();gate(session);sb.auth.onAuthStateChange((_,s)=>gate(s));
 function gate(s){$("login").hidden=!!s;$("app").hidden=!s;clearInterval(timer);if(s){load();timer=setInterval(load,30000)}}
 $("li").onclick=async()=>{$("lerr").textContent="";const {error}=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});if(error)$("lerr").textContent=error.message};
+$("forgot").onclick=async()=>{const email=$("em").value.trim();$("lerr").textContent="";if(!email){$("lerr").textContent="Enter your admin email address first.";return}const button=$("forgot");button.disabled=true;try{const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:new URL("/reset-password.html?mode=admin",location.origin).href});$("lerr").textContent=error?"Could not send a reset email. Please try again.":"If an account exists for that email, a reset link has been sent."}catch{$("lerr").textContent="Could not send a reset email. Please try again."}finally{button.disabled=false}};
 $("out").onclick=()=>sb.auth.signOut();
 document.querySelectorAll("header [data-t]").forEach(b=>b.onclick=()=>{document.querySelectorAll("header [data-t]").forEach(x=>x.classList.toggle("on",x===b));document.querySelectorAll(".tab").forEach(s=>s.classList.toggle("on",s.id==="t-"+b.dataset.t));if(b.dataset.t==="online"){loadConsultationSettings();loadOnline()}});
 async function load(){const ok=(await sb.rpc("is_admin")).data;$("aerr").textContent=ok?"":"This account is not listed in the admins table (see schema.sql).";if(!ok)return;

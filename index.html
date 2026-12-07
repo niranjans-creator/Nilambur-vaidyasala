@@ -654,7 +654,6 @@ footer .lg img{object-fit:cover}
 <div class="panel" id="accountHome" hidden>
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3>Profile</h3><button class="btn ghost" id="authSignOut">Sign out</button></div>
 <p class="muted" id="accountEmail"></p>
-<div id="recoveryPanel" hidden><label for="newPassword">New password</label><input id="newPassword" type="password" autocomplete="new-password"><p class="err" id="recoveryErr" role="alert"></p><button class="btn" id="recoverySave">Update password</button></div>
 <label for="profileName">Full name</label><input id="profileName" autocomplete="name">
 <label for="profilePhone">Phone</label><input id="profilePhone" type="tel" autocomplete="tel">
 <p class="err" id="profileErr" role="alert"></p><button class="btn" id="profileSave">Save profile</button>
@@ -779,8 +778,10 @@ const DOCTOR_HOURS={
 };
 let state={dept:null,time:null};
 const $=id=>document.getElementById(id);
+let currentUser=null,authMode="signin";
+sb.auth.onAuthStateChange(event=>{if(event==="PASSWORD_RECOVERY")location.replace(new URL("/reset-password.html?mode=account&recovery=1",location.origin).href)});
 const{data:{session:initialSession}}=await sb.auth.getSession();
-let currentUser=initialSession?.user||null,authMode="signin";
+currentUser=initialSession?.user||null;
 const authErr=$("authErr");
 function setAuthMode(mode){authMode=mode;const signup=mode==="signup";$("authHeading").textContent=signup?"Create your account":"Sign in";$("authSubmit").textContent=signup?"Create account":"Sign in";$("authSwitch").textContent=signup?"I already have an account":"Create account";$("signupFields").hidden=!signup;$("authPassword").autocomplete=signup?"new-password":"current-password";authErr.textContent=""}
 function openAuthModal(){const modal=$("authModal");modal.hidden=false;document.body.classList.add("auth-open");setTimeout(()=>$("authEmail").focus(),80)}
@@ -825,15 +826,14 @@ async function loadAccount(){if(!currentUser)return;const uid=currentUser.id;con
   $("myOrders").querySelectorAll("[data-cancel-order]").forEach(b=>b.onclick=()=>{const i=Number(b.dataset.cancelOrder),o=currentAccountOrders[i];cancelCustomerOrder(o.oid,o.phone,$(`[data-cancel-reason="${i}"]`).value)});
 }
 async function syncProfile(){if(!currentUser)return;const full_name=$("profileName").value.trim(),phone=$("profilePhone").value.trim();$("profileErr").textContent="";if(full_name.length<2){$("profileErr").textContent="Please enter your full name.";return}if(phone&&!/^[+\d][\d\s-]{7,14}$/.test(phone)){$("profileErr").textContent="Please enter a valid phone number.";return}const{error}=await sb.from("profiles").upsert({id:currentUser.id,full_name,phone},{onConflict:"id"});if(error){$("profileErr").textContent=error.message;return}$("name").value=full_name;$("phone").value=phone;$("profileErr").textContent="Profile saved."}
-sb.auth.onAuthStateChange((event,session)=>{currentUser=session?.user||null;renderAccountState();$("recoveryPanel").hidden=event!=="PASSWORD_RECOVERY";if(currentUser){closeAuthModal();setTimeout(()=>loadAccount(),0)}if(event==="PASSWORD_RECOVERY"){$("account").hidden=false;setTimeout(()=>$("account").scrollIntoView({behavior:"smooth",block:"start"}),0)}});
+sb.auth.onAuthStateChange((_,session)=>{currentUser=session?.user||null;renderAccountState();if(currentUser){closeAuthModal();setTimeout(()=>loadAccount(),0)}});
 $("accountBtn").onclick=showAccount;
 $("authClose").onclick=closeAuthModal;
 document.querySelector("[data-auth-close]").onclick=closeAuthModal;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("authModal").hidden)closeAuthModal()});
 $("authSwitch").onclick=()=>setAuthMode(authMode==="signup"?"signin":"signup");
 $("authSubmit").onclick=async()=>{authErr.textContent="";const email=$("authEmail").value.trim(),password=$("authPassword").value;if(!email||!password){authErr.textContent="Enter your email and password.";return}if(authMode==="signup"){const name=$("authName").value.trim(),phone=$("authPhone").value.trim();if(name.length<2){authErr.textContent="Please enter your full name.";return}if(password.length<8){authErr.textContent="Use a password with at least 8 characters.";return}if(phone&&!/^[+\d][\d\s-]{7,14}$/.test(phone)){authErr.textContent="Please enter a valid phone number.";return}const{data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname,data:{full_name:name,phone}}});if(error){authErr.textContent=error.message;return}authErr.textContent=data.session?"Account created. You are signed in.":"Account created. Check your email to confirm the account, then sign in."}else{const{error}=await sb.auth.signInWithPassword({email,password});if(error)authErr.textContent=error.message}};
-$("authReset").onclick=async()=>{authErr.textContent="";const email=$("authEmail").value.trim();if(!email){authErr.textContent="Enter your email first.";return}const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});authErr.textContent=error?error.message:"If an account exists for that email, a password reset link has been sent."};
-$("recoverySave").onclick=async()=>{const password=$("newPassword").value;$("recoveryErr").textContent="";if(password.length<8){$("recoveryErr").textContent="Use a password with at least 8 characters.";return}const{error}=await sb.auth.updateUser({password});$("recoveryErr").textContent=error?error.message:"Password updated."};
+$("authReset").onclick=async()=>{authErr.textContent="";const email=$("authEmail").value.trim();if(!email){authErr.textContent="Enter your email first.";return}const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:new URL("/reset-password.html?mode=account",location.origin).href});authErr.textContent=error?error.message:"If an account exists for that email, a password reset link has been sent."};
 $("authSignOut").onclick=async()=>{const{error}=await sb.auth.signOut();if(error)$("profileErr").textContent=error.message};
 $("profileSave").onclick=syncProfile;
 setAuthMode("signin");

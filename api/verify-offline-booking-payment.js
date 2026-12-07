@@ -22,7 +22,8 @@ module.exports=async function(req,res){
     });
     if(confirmError)throw confirmError;
     if(!result)return json(res,400,{error:'Payment could not be matched to this booking'});
-    if(result.status==='payment_conflict'||result.status==='refund_required')return json(res,409,{status:result.status,reference:result.reference,error:'Payment was received, but the slot could not be confirmed. The clinic will contact you shortly.'});
+    if(result.status==='refund_required'||result.status==='refunded')return json(res,409,{status:result.status,booking_status:result.booking_status,reference:result.reference,error:result.status==='refunded'?'This additional payment is already marked refunded. Your original booking remains unchanged.':'An additional payment was received and flagged for refund review. Your original booking remains unchanged.'});
+    if(result.status==='payment_conflict')return json(res,409,{status:result.status,booking_status:result.booking_status,reference:result.reference,error:'Payment was received, but the slot could not be confirmed. The clinic will contact you shortly.'});
     if(!['paid_pending_confirmation','confirmed'].includes(result.status))return json(res,409,{status:result.status,reference:result.reference,error:'Payment was received, but the booking needs clinic assistance.'});
     json(res,200,{status:result.status,booking_status:result.booking_status||'new',reference:result.reference,dept:result.dept,date:result.date,time:String(result.time).slice(0,5),payment_timestamp:result.payment_timestamp});
   }catch(e){json(res,500,{error:'Payment verification is pending. Please do not pay again; try verification again shortly.'});}

@@ -883,9 +883,13 @@ function showRetryPayment(){
   if(expired){bookingReservation=null;checkoutPayload=null;requestKey=null;$("submit").disabled=false;setBookingFieldsDisabled(false)}
 }
 function renderPaidBooking(data,status){
-  const paidPendingConfirmation=status==="paid_pending_confirmation",clinicConfirmed=status==="confirmed",dt=new Date(dEl.value+"T00:00:00").toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  $("doneHeading").textContent=clinicConfirmed?"Appointment confirmed by the clinic":paidPendingConfirmation?"Payment received — awaiting clinic confirmation":"Payment received — booking needs attention";
-  $("doneMessage").textContent=clinicConfirmed
+  const paidPendingConfirmation=status==="paid_pending_confirmation",clinicConfirmed=status==="confirmed",refundRequired=status==="refund_required",alreadyRefunded=status==="refunded",dt=new Date(dEl.value+"T00:00:00").toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  $("doneHeading").textContent=alreadyRefunded?"Additional payment refunded":refundRequired?"Additional payment needs refund review":clinicConfirmed?"Appointment confirmed by the clinic":paidPendingConfirmation?"Payment received — awaiting clinic confirmation":"Payment received — booking needs attention";
+  $("doneMessage").textContent=alreadyRefunded
+    ?"This additional payment has already been refunded. Your original booking remains unchanged."
+    :refundRequired
+      ?"An additional payment was received and flagged for refund review. Your original booking remains unchanged."
+      :clinicConfirmed
     ?"The clinic has confirmed your appointment. Your ₹99 booking fee is paid; the doctor's consultation fee is separate and payable at the clinic."
     :paidPendingConfirmation
       ?"Your ₹99 booking fee has been paid. The clinic will confirm your appointment separately. The doctor's consultation fee is separate and payable at the clinic."

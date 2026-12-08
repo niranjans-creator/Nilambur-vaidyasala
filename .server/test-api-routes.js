@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const dispatch = require('./dispatch');
 const vercel = require('../vercel.json');
+const wrangler = JSON.parse(fs.readFileSync(path.join(__dirname, '../wrangler.jsonc'), 'utf8'));
 
 const aliases = [
   ['/api/consultation-settings', '/api/consultation-admin?__dispatch=settings', 'settings'],
@@ -9,6 +12,11 @@ const aliases = [
 ];
 
 assert.ok(vercel.routes.some(rule => rule.src === '^/\\.server(?:/.*)?$' && rule.status === 404), 'Internal server files must be blocked before static serving');
+assert.deepEqual(
+  wrangler.env.staging.triggers.crons,
+  vercel.crons.map(cron => cron.schedule),
+  'Cloudflare staging cron schedule must match the existing Vercel schedule'
+);
 
 for (const [source, destination, route] of aliases) {
   assert.ok(vercel.rewrites.some(rule => rule.source === source && rule.destination === destination), `Missing rewrite ${source}`);

@@ -19,6 +19,33 @@ Files: `index.html` (public site), `products.html` (featured product storefront)
 - Add your own domain under **Project → Settings → Domains**.
 - After updating the static files, deploy the project on Vercel with no build command or framework preset (or run `vercel --prod` from the project directory). No build step is needed. Keep `supabase.js` free of credentials and keep `vercel.json` so the CSP remains active.
 
+## Cloudflare Workers migration (isolated staging only)
+
+The Cloudflare Worker is an additional deployment target; `vercel.json`, the Vercel API functions, and Vercel preview behavior remain intact. Wrangler uses Node.js compatibility for the existing CommonJS API handlers. Its static output is built from the explicit allowlist in `src/static-assets.mjs`; server files, SQL, dotfiles, secrets, and project configuration are not copied to `dist/`.
+
+The `staging` Wrangler environment pins Supabase to the existing test project `ypmbuevfebvtfgldtbrb`, disables outbound patient email, and uses Jitsi. Worker API requests fail closed unless all test-only Supabase and Razorpay configuration is present; a `rzp_live_` key ID or a non-test Supabase URL is rejected. Do not put secret values in `wrangler.jsonc` or commit `.dev.vars.staging`.
+
+1. Install the lockfile dependencies and run the local checks:
+   ```sh
+   npm ci
+   npm test
+   ```
+2. Set `APP_URL` to the staging Worker’s HTTPS `workers.dev` URL in the Cloudflare dashboard for the `staging` environment. Do not use the clinic’s production URL.
+3. Add each of these as a **Worker secret** scoped to the `staging` environment, using values from the isolated test projects only:
+   ```sh
+   npx wrangler secret put SUPABASE_ANON_KEY --env staging
+   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env staging
+   npx wrangler secret put RAZORPAY_KEY_ID --env staging
+   npx wrangler secret put RAZORPAY_KEY_SECRET --env staging
+   npx wrangler secret put RAZORPAY_WEBHOOK_SECRET --env staging
+   npx wrangler secret put CRON_SECRET --env staging
+   ```
+   `RAZORPAY_KEY_ID` must start with `rzp_test_`; the webhook URL must point to the staging Worker. Set `APP_URL` as a non-secret environment variable if email-related URLs are ever enabled; staging mail remains disabled.
+4. For local staging development, run `npm run build:worker` and `npx wrangler dev --env staging`. Put test-only values in the ignored `.dev.vars.staging` file; the staging configuration does not contain credential values.
+5. To deploy staging later, first confirm the environment secrets and target Worker name, then run `npm run build:worker && npx wrangler deploy --env staging`. No deployment, DNS change, database modification, or use of live credentials was performed for this migration.
+
+The Worker applies the existing security headers, clean URLs, `/index` redirect, product detail rewrites, and PWA assets. The Cron Trigger preserves the actual `vercel.json` schedule of `0 0 * * *` (daily at midnight UTC). The separate sentence later in this README saying the job runs every five minutes conflicts with that Vercel configuration; this migration preserves the configured schedule rather than silently changing it.
+
 ## Order feature checklist
 - Guest tracking: correct order code and phone display the order; a wrong phone shows only “We couldn't find an order with those details”.
 - Signed-in customer: each own order has a Track button and an eligible order can be cancelled.

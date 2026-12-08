@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "nilambur-pwa-v2",
+  "main": "./src/worker.mjs",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
+  ],
+  "workers_dev": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "env": {
+    "staging": {
+      "name": "nilambur-pwa-v2-staging",
+      "workers_dev": true,
+      "vars": {
+        "APP_ENV": "staging",
+        "SUPABASE_URL": "https://ypmbuevfebvtfgldtbrb.supabase.co",
+        "EMAILS_ENABLED": "false",
+        "MEETING_PROVIDER": "jitsi"
+      },
+      "triggers": {
+        "crons": [
+          "0 0 * * *"
+        ]
+      }
+    }
+  }
+}

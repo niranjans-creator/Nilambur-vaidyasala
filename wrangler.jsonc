@@ -19,6 +19,7 @@
       "workers_dev": true,
       "vars": {
         "APP_ENV": "staging",
+	"APP_URL": "https://nilambur-pwa-v2-staging.niranjan-6f8.workers.dev",
         "SUPABASE_URL": "https://ypmbuevfebvtfgldtbrb.supabase.co",
         "EMAILS_ENABLED": "false",
         "MEETING_PROVIDER": "jitsi"

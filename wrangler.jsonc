@@ -19,8 +19,24 @@
       "workers_dev": true,
       "vars": {
         "APP_ENV": "staging",
-	"APP_URL": "https://nilambur-pwa-v2-staging.niranjan-6f8.workers.dev",
+        "APP_URL": "https://nilambur-pwa-v2-staging.niranjan-6f8.workers.dev",
         "SUPABASE_URL": "https://ypmbuevfebvtfgldtbrb.supabase.co",
+        "EMAILS_ENABLED": "false",
+        "MEETING_PROVIDER": "jitsi"
+      },
+      "triggers": {
+        "crons": [
+          "0 0 * * *"
+        ]
+      }
+    },
+    "production": {
+      "name": "nilambur-pwa-v2-production",
+      "workers_dev": false,
+      "vars": {
+        "APP_ENV": "production",
+        "APP_URL": "https://www.nilamburvaidyasala.com",
+        "SUPABASE_URL": "https://xaylwafgwslrvilbzhrn.supabase.co",
         "EMAILS_ENABLED": "false",
         "MEETING_PROVIDER": "jitsi"
       },

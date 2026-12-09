@@ -19,11 +19,13 @@ Files: `index.html` (public site), `products.html` (featured product storefront)
 - Add your own domain under **Project → Settings → Domains**.
 - After updating the static files, deploy the project on Vercel with no build command or framework preset (or run `vercel --prod` from the project directory). No build step is needed. Keep `supabase.js` free of credentials and keep `vercel.json` so the CSP remains active.
 
-## Cloudflare Workers migration (isolated staging only)
+## Cloudflare Workers (isolated staging and production)
 
 The Cloudflare Worker is an additional deployment target; `vercel.json`, the Vercel API functions, and Vercel preview behavior remain intact. Wrangler uses Node.js compatibility for the existing CommonJS API handlers. Its static output is built from the explicit allowlist in `src/static-assets.mjs`; server files, SQL, dotfiles, secrets, and project configuration are not copied to `dist/`.
 
-The `staging` Wrangler environment pins Supabase to the existing test project `ypmbuevfebvtfgldtbrb`, disables outbound patient email, and uses Jitsi. Worker API requests fail closed unless all test-only Supabase and Razorpay configuration is present; a `rzp_live_` key ID or a non-test Supabase URL is rejected. Do not put secret values in `wrangler.jsonc` or commit `.dev.vars.staging`.
+The `staging` and `production` Wrangler environments pin to their separate Supabase projects and reject the other environment's Razorpay key mode. Both disable outbound patient email and use Jitsi; staging pages also send `X-Robots-Tag: noindex, nofollow`. Production uses the `www.nilamburvaidyasala.com` app URL and remains unbound from a public route until a separately approved traffic cutover. Do not put secret values in `wrangler.jsonc` or commit `.dev.vars.staging`.
+
+See [CLOUDFLARE_PRODUCTION.md](./CLOUDFLARE_PRODUCTION.md) for the production secrets, Supabase migration order, readiness checklist, validation commands, and rollback instructions. Production migrations are not executed as part of this preparation.
 
 1. Install the lockfile dependencies and run the local checks:
    ```sh

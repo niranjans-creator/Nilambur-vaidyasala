@@ -13,7 +13,7 @@ import verifyConsultation from '../api/verify-consultation.js';
 import serverConfig from '../.server/_config.js';
 import { STATIC_PATHS } from './static-assets.mjs';
 
-const { assertStagingConfig } = serverConfig;
+const { assertWorkerConfig } = serverConfig;
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -62,8 +62,11 @@ function headersFor(url, env) {
   const staging = env.APP_ENV === 'staging';
   headers.set(
     'Content-Security-Policy',
-    `${CSP_PREFIX}${staging ? '' : CSP_PRODUCTION_ORIGIN}${CSP_STAGING_ORIGIN}${CSP_RAZORPAY}`
+    `${CSP_PREFIX}${staging ? CSP_STAGING_ORIGIN : CSP_PRODUCTION_ORIGIN}${CSP_RAZORPAY}`
   );
+  if (staging && !url.pathname.startsWith('/api/')) {
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   if (url.pathname.startsWith('/api/')) {
     headers.set('X-Robots-Tag', 'noindex, nofollow');
     headers.set('Cache-Control', 'no-store');
@@ -179,9 +182,9 @@ async function handleApi(request, url, env) {
   if (!handler) return jsonResponse(404, { error: 'Not found' }, url, env);
 
   try {
-    assertStagingConfig();
+    assertWorkerConfig();
   } catch {
-    return jsonResponse(503, { error: 'Staging service configuration is unavailable' }, url, env);
+    return jsonResponse(503, { error: 'Worker service configuration is unavailable' }, url, env);
   }
 
   if (typeof handler.fetch === 'function') {

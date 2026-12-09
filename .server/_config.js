@@ -1,12 +1,15 @@
 const STAGING_SUPABASE_URL = 'https://ypmbuevfebvtfgldtbrb.supabase.co';
 const STAGING_PROJECT_REF = 'ypmbuevfebvtfgldtbrb';
+const PRODUCTION_SUPABASE_URL = 'https://xaylwafgwslrvilbzhrn.supabase.co';
+const PRODUCTION_PROJECT_REF = 'xaylwafgwslrvilbzhrn';
+const PRODUCTION_APP_URL = 'https://www.nilamburvaidyasala.com';
 
-function isPreviewEnvironment() {
-  return process.env.VERCEL_ENV === 'preview' || process.env.APP_ENV === 'staging';
+function isPreviewEnvironment(environment = process.env) {
+  return environment.VERCEL_ENV === 'preview' || environment.APP_ENV === 'staging';
 }
 
-function configuredSupabaseUrl() {
-  const raw = process.env.SUPABASE_URL;
+function configuredSupabaseUrl(environment = process.env) {
+  const raw = environment.SUPABASE_URL;
   if (!raw) throw new Error('SUPABASE_URL is not configured');
 
   let url;
@@ -18,8 +21,9 @@ function configuredSupabaseUrl() {
 
   const isSupabaseHost = /^[a-z0-9-]+\.supabase\.co$/i.test(url.hostname);
   const isLocalHost = ['localhost', '127.0.0.1'].includes(url.hostname)
-    && !isPreviewEnvironment()
-    && process.env.NODE_ENV !== 'production';
+    && !isPreviewEnvironment(environment)
+    && !['production', 'staging'].includes(environment.APP_ENV)
+    && environment.NODE_ENV !== 'production';
   if ((!isSupabaseHost && !isLocalHost)
     || (isSupabaseHost && url.protocol !== 'https:')
     || (isSupabaseHost && url.port)
@@ -28,83 +32,112 @@ function configuredSupabaseUrl() {
     throw new Error('SUPABASE_URL must be a Supabase project URL');
   }
 
-  if (isPreviewEnvironment() && url.origin !== STAGING_SUPABASE_URL) {
+  if ((isPreviewEnvironment(environment) || environment.APP_ENV === 'staging')
+    && url.origin !== STAGING_SUPABASE_URL) {
     throw new Error('Preview and staging must use the configured test Supabase project');
+  }
+  if (environment.APP_ENV === 'production' && url.origin !== PRODUCTION_SUPABASE_URL) {
+    throw new Error('Cloudflare Worker production must use the configured production Supabase project');
   }
   return url.origin;
 }
 
-function isPublicAnonKey(value) {
-  if (typeof value !== 'string') return false;
-  if (/^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(value)) return true;
-
+function jwtPayload(value) {
+  if (typeof value !== 'string') return null;
   const parts = value.split('.');
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
   try {
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    return payload.role === 'anon';
+    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
   } catch {
-    return false;
+    return null;
   }
 }
 
-function publicSupabaseConfig() {
-  const supabaseUrl = configuredSupabaseUrl();
-  const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
-  if (!isPublicAnonKey(supabaseAnonKey)) {
+function keyMatchesProject(payload, projectRef) {
+  if (projectRef && payload.ref && payload.ref !== projectRef) return false;
+  const issuer = typeof payload.iss === 'string' ? payload.iss : '';
+  const issuerMatch = issuer.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co\/?$/i);
+  return !issuerMatch || !projectRef || issuerMatch[1] === projectRef;
+}
+
+function isPublicAnonKey(value, projectRef) {
+  if (typeof value !== 'string') return false;
+  if (/^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(value)) return true;
+
+  const payload = jwtPayload(value);
+  return payload?.role === 'anon' && keyMatchesProject(payload, projectRef);
+}
+
+function publicSupabaseConfig(environment = process.env) {
+  const supabaseUrl = configuredSupabaseUrl(environment);
+  const projectRef = new URL(supabaseUrl).hostname.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1];
+  const supabaseAnonKey = environment.SUPABASE_ANON_KEY;
+  if (!isPublicAnonKey(supabaseAnonKey, projectRef)) {
     throw new Error('SUPABASE_ANON_KEY must be a Supabase publishable or anon key');
   }
   return { supabaseUrl, supabaseAnonKey };
 }
 
-function assertRazorpayConfig() {
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  if (!keyId || !process.env.RAZORPAY_KEY_SECRET) {
+function assertRazorpayConfig(environment = process.env) {
+  const keyId = environment.RAZORPAY_KEY_ID;
+  if (!keyId || !environment.RAZORPAY_KEY_SECRET) {
     throw new Error('Razorpay server configuration is missing');
   }
-  if (isPreviewEnvironment() && !keyId.startsWith('rzp_test_')) {
+  if ((isPreviewEnvironment(environment) || environment.APP_ENV === 'staging')
+    && !keyId.startsWith('rzp_test_')) {
     throw new Error('Preview and staging require Razorpay test credentials');
   }
+  if ((environment.APP_ENV === 'production' || environment.VERCEL_ENV === 'production')
+    && !keyId.startsWith('rzp_live_')) {
+    throw new Error('Production requires live Razorpay credentials');
+  }
 }
 
-function assertStagingConfig() {
-  if (process.env.APP_ENV !== 'staging') {
-    throw new Error('Cloudflare Worker staging environment is required');
+function assertWorkerConfig(environment = process.env) {
+  const appEnv = environment.APP_ENV;
+  if (!['staging', 'production'].includes(appEnv)) {
+    throw new Error('Cloudflare Worker environment must be staging or production');
   }
 
-  if (configuredSupabaseUrl() !== STAGING_SUPABASE_URL) {
-    throw new Error('Cloudflare Worker staging must use the configured test Supabase project');
+  const expectedUrl = appEnv === 'production' ? PRODUCTION_SUPABASE_URL : STAGING_SUPABASE_URL;
+  const projectRef = appEnv === 'production' ? PRODUCTION_PROJECT_REF : STAGING_PROJECT_REF;
+  if (configuredSupabaseUrl(environment) !== expectedUrl) {
+    throw new Error(`Cloudflare Worker ${appEnv} must use its configured Supabase project`);
   }
-  publicSupabaseConfig();
+  publicSupabaseConfig(environment);
 
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = environment.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceRoleKey) throw new Error('Server Supabase configuration is missing');
-  const parts = serviceRoleKey.split('.');
-  if (parts.length === 3) {
-    let payload;
-    try {
-      payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    } catch {
-      throw new Error('Cloudflare Worker staging service-role key is invalid');
+  const serviceRolePayload = jwtPayload(serviceRoleKey);
+  if (serviceRolePayload) {
+    if (serviceRolePayload.role !== 'service_role'
+      || !keyMatchesProject(serviceRolePayload, projectRef)) {
+      throw new Error(`Cloudflare Worker ${appEnv} requires its matching service-role key`);
     }
-    if (payload.role !== 'service_role'
-      || (payload.ref && payload.ref !== STAGING_PROJECT_REF)) {
-      throw new Error('Cloudflare Worker staging requires the test project service-role key');
-    }
+  } else if (!/^sb_secret_[A-Za-z0-9_-]{20,}$/.test(serviceRoleKey)) {
+    throw new Error(`Cloudflare Worker ${appEnv} service-role key is invalid`);
   }
 
-  assertRazorpayConfig();
-  if (!process.env.RAZORPAY_WEBHOOK_SECRET || !process.env.CRON_SECRET) {
-    throw new Error('Staging webhook or cron configuration is missing');
+  assertRazorpayConfig(environment);
+  if (!environment.RAZORPAY_WEBHOOK_SECRET || !environment.CRON_SECRET) {
+    throw new Error(`${appEnv} webhook or cron configuration is missing`);
   }
-  if (process.env.EMAILS_ENABLED !== 'false' || process.env.MEETING_PROVIDER !== 'jitsi') {
-    throw new Error('Staging must disable patient emails and use Jitsi meetings');
+  if (environment.EMAILS_ENABLED !== 'false' || environment.MEETING_PROVIDER !== 'jitsi') {
+    throw new Error(`${appEnv} must disable patient emails and use Jitsi meetings`);
   }
+  configuredAppUrl(environment);
 }
 
-function configuredAppUrl() {
-  if (process.env.APP_ENV === 'staging') {
-    const raw = process.env.APP_URL;
+function configuredAppUrl(environment = process.env) {
+  if (environment.APP_ENV === 'production') {
+    if (environment.APP_URL !== PRODUCTION_APP_URL) {
+      throw new Error('Cloudflare production APP_URL must be the configured clinic URL');
+    }
+    return PRODUCTION_APP_URL;
+  }
+
+  if (environment.APP_ENV === 'staging') {
+    const raw = environment.APP_URL;
     if (!raw) throw new Error('Cloudflare staging APP_URL is not configured');
 
     let url;
@@ -120,19 +153,19 @@ function configuredAppUrl() {
     return url.origin;
   }
 
-  if (isPreviewEnvironment()) {
-    const host = process.env.VERCEL_URL;
+  if (isPreviewEnvironment(environment)) {
+    const host = environment.VERCEL_URL;
     if (!host || !/^[a-z0-9.-]+$/i.test(host)) {
       throw new Error('Vercel Preview URL is unavailable');
     }
     return `https://${host}`;
   }
-  return process.env.APP_URL || 'https://nilamburvaidyasala.com';
+  return environment.APP_URL || 'https://nilamburvaidyasala.com';
 }
 
 module.exports = {
   assertRazorpayConfig,
-  assertStagingConfig,
+  assertWorkerConfig,
   configuredAppUrl,
   configuredSupabaseUrl,
   isPreviewEnvironment,

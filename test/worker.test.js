@@ -3,9 +3,38 @@ import { createExecutionContext, createScheduledController, waitOnExecutionConte
 import { env, exports } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/worker.mjs';
+import serverConfig from '../.server/_config.js';
 
 const ORIGIN = 'https://nilambur-pwa-v2-staging.test.workers.dev';
 const SUPABASE_ORIGIN = 'https://ypmbuevfebvtfgldtbrb.supabase.co';
+const PRODUCTION_SUPABASE_ORIGIN = 'https://xaylwafgwslrvilbzhrn.supabase.co';
+const STAGING_PROJECT_REF = 'ypmbuevfebvtfgldtbrb';
+const PRODUCTION_PROJECT_REF = 'xaylwafgwslrvilbzhrn';
+
+function syntheticJwt(role, ref) {
+  const payload = Buffer.from(JSON.stringify({ role, ref })).toString('base64url');
+  return `eyJhbGciOiJub25lIn0.${payload}.synthetic`;
+}
+
+function workerEnvironment(profile) {
+  const production = profile === 'production';
+  const projectRef = production ? PRODUCTION_PROJECT_REF : STAGING_PROJECT_REF;
+  return {
+    APP_ENV: profile,
+    APP_URL: production
+      ? 'https://www.nilamburvaidyasala.com'
+      : 'https://nilambur-pwa-v2-staging.niranjan-6f8.workers.dev',
+    SUPABASE_URL: production ? PRODUCTION_SUPABASE_ORIGIN : SUPABASE_ORIGIN,
+    SUPABASE_ANON_KEY: syntheticJwt('anon', projectRef),
+    SUPABASE_SERVICE_ROLE_KEY: syntheticJwt('service_role', projectRef),
+    RAZORPAY_KEY_ID: production ? 'rzp_live_synthetic' : 'rzp_test_synthetic',
+    RAZORPAY_KEY_SECRET: 'synthetic-razorpay-key-secret',
+    RAZORPAY_WEBHOOK_SECRET: 'synthetic-razorpay-webhook-secret',
+    CRON_SECRET: 'synthetic-worker-cron-secret',
+    EMAILS_ENABLED: 'false',
+    MEETING_PROVIDER: 'jitsi'
+  };
+}
 
 function request(path, init) {
   return exports.default.fetch(new Request(`${ORIGIN}${path}`, {
@@ -27,6 +56,44 @@ afterEach(() => {
 });
 
 describe('Cloudflare Worker integration', () => {
+  it.each(['staging', 'production'])('accepts isolated %s configuration', profile => {
+    expect(() => serverConfig.assertWorkerConfig(workerEnvironment(profile))).not.toThrow();
+  });
+
+  it('rejects credentials or settings from the other environment', () => {
+    const production = workerEnvironment('production');
+    expect(() => serverConfig.assertWorkerConfig({
+      ...production,
+      SUPABASE_URL: SUPABASE_ORIGIN
+    })).toThrow();
+    expect(() => serverConfig.assertWorkerConfig({
+      ...production,
+      SUPABASE_SERVICE_ROLE_KEY: syntheticJwt('service_role', STAGING_PROJECT_REF)
+    })).toThrow();
+    expect(() => serverConfig.assertWorkerConfig({
+      ...production,
+      SUPABASE_ANON_KEY: syntheticJwt('anon', STAGING_PROJECT_REF)
+    })).toThrow();
+    expect(() => serverConfig.assertWorkerConfig({
+      ...production,
+      RAZORPAY_KEY_ID: 'rzp_test_synthetic'
+    })).toThrow();
+
+    const staging = workerEnvironment('staging');
+    expect(() => serverConfig.assertWorkerConfig({
+      ...staging,
+      SUPABASE_URL: PRODUCTION_SUPABASE_ORIGIN
+    })).toThrow();
+    expect(() => serverConfig.assertWorkerConfig({
+      ...staging,
+      RAZORPAY_KEY_ID: 'rzp_live_synthetic'
+    })).toThrow();
+    expect(() => serverConfig.assertWorkerConfig({
+      ...production,
+      EMAILS_ENABLED: 'true'
+    })).toThrow();
+  });
+
   it('routes API aliases and enforces the admin authorization boundary', async () => {
     const alias = await request('/api/online-slots?doctor_id=not-used', { method: 'POST' });
     expect(alias.status).toBe(405);
@@ -137,6 +204,7 @@ describe('Cloudflare Worker integration', () => {
     expect(await home.text()).toContain('Nilambur Vaidyasala');
     expect(home.headers.get('x-content-type-options')).toBe('nosniff');
     expect(home.headers.get('x-frame-options')).toBe('DENY');
+    expect(home.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(home.headers.get('content-security-policy')).not.toContain('xaylwafgwslrvilbzhrn');
 
     const consult = await request('/consult');
@@ -145,6 +213,7 @@ describe('Cloudflare Worker integration', () => {
 
     const products = await request('/products');
     expect(products.status).toBe(200);
+    expect(products.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(await products.text()).toContain('Nilambur Vaidyasala Store');
     const product = await request('/products/ashwagandha-oil?campaign=test');
     expect(product.status).toBe(200);

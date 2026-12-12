@@ -9,8 +9,21 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
-ORIGIN = "https://nilamburvaidyasala.com"
-PUBLIC = {"index", "about", "products", "online-consultation", "privacy"}
+ORIGIN = "https://www.nilamburvaidyasala.com"
+PUBLIC = {
+    "index",
+    "about",
+    "products",
+    "online-consultation",
+    "privacy",
+    "doctor-adarsh",
+    "doctor-ameen",
+    "doctor-ramya",
+    "doctor-raniya",
+    "doctor-salim",
+    "doctor-sheji",
+    "doctor-sripriya",
+}
 
 
 class Page(HTMLParser):
@@ -59,7 +72,7 @@ titles, descriptions, canonicals = set(), set(), set()
 
 for name, page in pages.items():
     source = (ROOT / (name + ".html")).read_text()
-    if name != "admin":
+    if name in PUBLIC:
         title = re.search(r"<title>(.*?)</title>", source, re.S)[1]
         assert title not in titles, "Duplicate page title"
         titles.add(title)
@@ -79,14 +92,11 @@ for name, page in pages.items():
         image = urlsplit(page.meta["og:image"])
         assert image.netloc == urlsplit(ORIGIN).netloc
         assert (ROOT / image.path.lstrip("/")).is_file(), "Missing social image"
-        if name in PUBLIC:
-            assert "noindex" not in page.meta["robots"]
-            canonicals.add(expected)
-        else:
-            assert "noindex" in page.meta["robots"], "Booking wizard should not be indexed"
+        assert "noindex" not in page.meta["robots"]
+        canonicals.add(expected)
         assert "[PLACEHOLDER]" not in source and "[PHONE NUMBER]" not in source
     else:
-        assert "noindex" in page.meta["robots"]
+        assert "noindex" in page.meta.get("robots", ""), name + ": non-public page should be noindex"
 
     graphs = []
     for attrs, code in page.scripts:
@@ -100,7 +110,7 @@ for name, page in pages.items():
                 script.flush()
                 result = subprocess.run(["node", "--check", script.name], capture_output=True, text=True)
                 assert result.returncode == 0, name + ": " + result.stderr
-    if name != "admin":
+    if name in PUBLIC:
         assert graphs, name + ": missing structured data"
     if name == "index":
         clinic = next(node for node in graphs if node["@type"] == "MedicalClinic")
@@ -109,6 +119,20 @@ for name, page in pages.items():
         assert clinic["address"]["postalCode"] == "679329"
         assert "Palace Road, Nilambur, Kerala 679329" in source
         assert len(clinic["openingHoursSpecification"]) == 2
+        topics = (
+            "ayurvedic hospital in nilambur",
+            "dhara",
+            "kizhi",
+            "massage",
+            "kalari",
+            "marma",
+            "pregnancy",
+            "maternity",
+            "knee pain",
+            "joint pain",
+            "back pain",
+        )
+        assert all(topic in source.lower() for topic in topics), "Homepage is missing a target search topic"
     if name in PUBLIC - {"index"}:
         breadcrumb = next(node for node in graphs if node["@type"] == "BreadcrumbList")
         assert breadcrumb["itemListElement"][-1]["item"] == expected
@@ -138,11 +162,10 @@ assert canonicals == set(locations), "Sitemap and indexable canonicals differ"
 robots = (ROOT / "robots.txt").read_text()
 assert "Sitemap: " + ORIGIN + "/sitemap.xml" in robots
 assert not re.search(r"Disallow:\s*/(?:admin|consult)(?:\s|/|$)", robots)
-config = json.loads((ROOT / "vercel.json").read_text())
-assert config["cleanUrls"] is True
-assert any(r["source"] == "/index" and r["destination"] == "/" and r["permanent"] for r in config["redirects"])
-for path in ["/admin(.html)?", "/consult(.html)?", "/api/(.*)"]:
-    assert any(rule["source"] == path and any(h["key"] == "X-Robots-Tag" and "noindex" in h["value"] for h in rule["headers"]) for rule in config["headers"])
+static_assets = (ROOT / "src/static-assets.mjs").read_text()
+allowlisted = set(re.findall(r"^\s*'([^']+)',\s*$", static_assets, re.M))
+required_assets = {f"{name}.html" for name in PUBLIC} | {"robots.txt", "sitemap.xml"}
+assert required_assets <= allowlisted, "SEO pages or discovery files are missing from the Cloudflare asset allowlist"
 result = subprocess.run(["node", "--check", str(ROOT / "assets/navigation.js")], capture_output=True, text=True)
 assert result.returncode == 0, result.stderr
-print("PASS: sitemap, canonical URLs, indexing controls and routing agree")
+print("PASS: sitemap, canonical URLs, indexing controls and Cloudflare asset allowlist agree")

@@ -1,15 +1,17 @@
 # Cloudflare Workers production readiness
 
-This prepares, but does not deploy, the production Worker. The staging Worker
-and its credentials remain separate. The production environment has no route
-or custom-domain binding in Wrangler, so deploying it alone will not move
-website traffic.
+This documents the production Worker and isolated staging environment; this
+change does not deploy either Worker. The production Worker currently serves
+both `www.nilamburvaidyasala.com/*` and `nilamburvaidyasala.com/*`. Those
+verified routes and the current observability settings are declared in
+`wrangler.jsonc` so future deployments retain them.
 
 ## Environment isolation
 
 | Setting | Staging | Production |
 | --- | --- | --- |
 | Worker | `nilambur-pwa-v2-staging` | `nilambur-pwa-v2-production` |
+| Public routes | Isolated `workers.dev` hostname | `www.nilamburvaidyasala.com/*`, `nilamburvaidyasala.com/*` |
 | `APP_ENV` | `staging` | `production` |
 | `APP_URL` | Existing HTTPS `workers.dev` URL | `https://www.nilamburvaidyasala.com` |
 | `SUPABASE_URL` | `https://ypmbuevfebvtfgldtbrb.supabase.co` | `https://xaylwafgwslrvilbzhrn.supabase.co` |
@@ -36,8 +38,10 @@ These are ordinary Wrangler vars in `wrangler.jsonc`; none is a credential:
 - `EMAILS_ENABLED=false`
 - `MEETING_PROVIDER=jitsi`
 
-Add these values as **encrypted secrets** scoped to the production Worker.
-Never put their values in source, Wrangler vars, shell history, or logs:
+These **encrypted secrets** are already configured for the production Worker.
+Do not replace or rotate them as part of SEO work. For a new Worker only, add
+them through Cloudflare's secure secret prompt. Never put their values in
+source, Wrangler vars, shell history, or logs:
 
 - `SUPABASE_ANON_KEY` — production project's anon/publishable key
 - `SUPABASE_SERVICE_ROLE_KEY` — production project's service-role/secret key
@@ -94,9 +98,9 @@ change do not execute database SQL.
       buckets/policies against the production domain.
 - [ ] Review schema state and apply approved, unapplied SQL only; confirm
       doctors, admin access, RLS, private consultation reports, and RPCs.
-- [ ] Add all six production secrets listed above to the production Worker.
+- [ ] Confirm all six production secrets listed above remain configured.
       Verify their source project/mode in the provider dashboards without
-      printing or copying values into logs.
+      printing or copying values into logs; do not replace them for this change.
 - [ ] Verify `RAZORPAY_KEY_ID` is live, test UPI checkout/refund reconciliation
       in an approved safe procedure, and configure the production webhook URL,
       events, and matching webhook secret.
@@ -104,10 +108,13 @@ change do not execute database SQL.
       active. Enable mail only after the sender/domain/inbox review.
 - [ ] Run `npm test`, `npm run build:worker`, and the production Wrangler dry
       run from the repository root.
-- [ ] Review output/diff, then deploy only with change approval. The production
-      Worker currently has no custom domain or route. Attach the production
-      hostname only under an explicitly approved traffic cutover; that step can
-      change DNS/routing and is intentionally not part of this preparation.
+- [ ] Review output/diff, then deploy only with change approval. Confirm the
+      production routes in `wrangler.jsonc` match the existing Cloudflare
+      bindings and do not add, remove, or redirect production routes as part of
+      this change.
+- [ ] Confirm production observability remains enabled with query-string
+      redaction, persisted invocation logs, and traces disabled, as declared
+      in `wrangler.jsonc`.
 - [ ] Smoke-test public pages/PWA, authentication, admin, product store,
       consultation booking/payment, ₹99 offline booking, webhook idempotency,
       duplicate-payment reconciliation, cron, and staging independently.
@@ -137,18 +144,15 @@ npm run build:worker
 npx wrangler deploy --env production
 ```
 
-The final deploy command publishes a Worker version but, with the current
-`workers_dev: false` and no route/custom-domain binding, does not attach it to
-the public website. Do not add a hostname binding or alter DNS until the
-separate production traffic cutover is approved.
+The final deploy command updates the production Worker and applies the
+verified routes and observability settings from `wrangler.jsonc`. It does not
+change DNS. Do not run it until production deployment is explicitly approved.
 
 ## Rollback
 
-The preferred first response is to stop the production traffic cutover or
-detach the new Worker route/custom domain in Cloudflare, leaving the existing
-website as the serving origin. Do not change staging or execute reverse SQL.
-For a bad Worker version after an approved cutover, inspect deployed versions
-and restore the last known-good version:
+For a bad Worker version, inspect deployed versions and restore the last
+known-good version. Do not detach production routes, change staging, or execute
+reverse SQL as an unapproved rollback:
 
 ```sh
 npx wrangler versions list --env production

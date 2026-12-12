@@ -21,9 +21,9 @@ Files: `index.html` (public site), `products.html` (featured product storefront)
 
 ## Cloudflare Workers (isolated staging and production)
 
-The Cloudflare Worker is an additional deployment target; `vercel.json`, the Vercel API functions, and Vercel preview behavior remain intact. Wrangler uses Node.js compatibility for the existing CommonJS API handlers. Its static output is built from the explicit allowlist in `src/static-assets.mjs`; server files, SQL, dotfiles, secrets, and project configuration are not copied to `dist/`.
+Cloudflare Workers is the current production deployment target; do not deploy production to Vercel. Legacy Vercel files remain in the repository but are not the production hosting configuration. Wrangler uses Node.js compatibility for the existing CommonJS API handlers. Its static output is built from the explicit allowlist in `src/static-assets.mjs`; server files, SQL, dotfiles, secrets, and project configuration are not copied to `dist/`.
 
-The `staging` and `production` Wrangler environments pin to their separate Supabase projects and reject the other environment's Razorpay key mode. Both disable outbound patient email and use Jitsi; staging pages also send `X-Robots-Tag: noindex, nofollow`. Production uses the `www.nilamburvaidyasala.com` app URL and remains unbound from a public route until a separately approved traffic cutover. Do not put secret values in `wrangler.jsonc` or commit `.dev.vars.staging`.
+The `staging` and `production` Wrangler environments pin to their separate Supabase projects and reject the other environment's Razorpay key mode. Both disable outbound patient email and use Jitsi; staging pages also send `X-Robots-Tag: noindex, nofollow`. Production uses `https://www.nilamburvaidyasala.com` and the two existing domain routes declared in `wrangler.jsonc`; its current observability settings are also recorded there to preserve them on future deployments. Do not put secret values in `wrangler.jsonc` or commit `.dev.vars.staging`.
 
 See [CLOUDFLARE_PRODUCTION.md](./CLOUDFLARE_PRODUCTION.md) for the production secrets, Supabase migration order, readiness checklist, validation commands, and rollback instructions. Production migrations are not executed as part of this preparation.
 

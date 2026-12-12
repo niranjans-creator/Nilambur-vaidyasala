@@ -33,6 +33,26 @@
     "production": {
       "name": "nilambur-pwa-v2-production",
       "workers_dev": false,
+      "routes": [
+        "www.nilamburvaidyasala.com/*",
+        "nilamburvaidyasala.com/*"
+      ],
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "redact_query_string": true,
+        "logs": {
+          "enabled": true,
+          "head_sampling_rate": 1,
+          "persist": true,
+          "invocation_logs": true
+        },
+        "traces": {
+          "enabled": false,
+          "persist": true,
+          "head_sampling_rate": 1
+        }
+      },
       "vars": {
         "APP_ENV": "production",
         "APP_URL": "https://www.nilamburvaidyasala.com",

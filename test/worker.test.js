@@ -43,6 +43,12 @@ function request(path, init) {
   }));
 }
 
+function requestFor(profile, path) {
+  const request = new Request(`${ORIGIN}${path}`, { redirect: 'manual' });
+  const environment = { ...workerEnvironment(profile), ASSETS: env.ASSETS };
+  return worker.fetch(request, environment, createExecutionContext());
+}
+
 function mockFetch(handler = () => {
   throw new Error('Unexpected outbound request in Worker integration test');
 }) {
@@ -196,6 +202,50 @@ describe('Cloudflare Worker integration', () => {
       reference: 'NV-TEST01'
     });
     expect(outbound).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps production SEO pages indexable and staging pages noindex', async () => {
+    const publicPages = [
+      '/',
+      '/about',
+      '/products',
+      '/online-consultation',
+      '/privacy',
+      '/doctor-adarsh',
+      '/doctor-ameen',
+      '/doctor-ramya',
+      '/doctor-raniya',
+      '/doctor-salim',
+      '/doctor-sheji',
+      '/doctor-sripriya'
+    ];
+
+    for (const path of publicPages) {
+      const production = await requestFor('production', path);
+      expect(production.status).toBe(200);
+      expect(production.headers.get('x-robots-tag')).toBeNull();
+      expect(await production.text()).toContain('name="robots" content="index, follow');
+
+      const staging = await requestFor('staging', path);
+      expect(staging.status).toBe(200);
+      expect(staging.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    }
+
+    const robots = await requestFor('production', '/robots.txt');
+    expect(await robots.text()).toContain('Sitemap: https://www.nilamburvaidyasala.com/sitemap.xml');
+
+    const sitemap = await requestFor('production', '/sitemap.xml');
+    expect(await sitemap.text()).toContain('https://www.nilamburvaidyasala.com/doctor-adarsh');
+
+    const stagingRobots = await requestFor('staging', '/robots.txt');
+    expect(stagingRobots.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    const stagingSitemap = await requestFor('staging', '/sitemap.xml');
+    expect(stagingSitemap.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    const booking = await requestFor('production', '/consult');
+    expect(booking.headers.get('x-robots-tag')).toBe('noindex, follow');
+    const admin = await requestFor('production', '/admin');
+    expect(admin.headers.get('x-robots-tag')).toBe('noindex');
   });
 
   it('serves clean URLs, product rewrites, security headers, and PWA assets', async () => {

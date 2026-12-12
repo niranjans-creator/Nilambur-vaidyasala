@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://nilamburvaidyasala.com/sitemap.xml
+Sitemap: https://www.nilamburvaidyasala.com/sitemap.xml
